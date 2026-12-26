@@ -28,9 +28,14 @@ WaveOS contains patches and derived code for KDE software, under KDE's own licen
 
 ## Login screen
 
-- `login/interface/`: started from the `ubuntu-budgie-login` SDDM theme by David Mohammed
-  and contributors (LGPL-2.1; licence text in `login/interface/LICENSE-LGPL-2.1.txt`) and
-  reworked for WaveOS. See `login/interface/NOTICE.md` for details and changes.
+- `login/interface/`: the WaveOS login and lock-screen interface. It includes code derived
+  from SilentSDDM by uiriansan (GPL-3.0-or-later; licence text in
+  `login/interface/LICENSE-GPL-3.0-or-later.txt`) and was first imported from Ubuntu
+  Budgie's `ubuntu-budgie-login` theme by David Mohammed and contributors (project
+  LGPL-2.1, upstream theme metadata GPLv3; LGPL-2.1 licence text in
+  `login/interface/LICENSE-LGPL-2.1.txt`), then reworked for WaveOS. The combined login
+  theme is licensed GPL-3.0-or-later. See `login/interface/NOTICE.md` for details and
+  changes.
 - `login/interface/icons/`: line icons from Lucide (ISC) and Feather (MIT); licence text
   in `login/interface/LICENSE-lucide.txt`. `icons/bolt.svg` is WaveOS's own drawing.
 - `login/interface/icons/sessions/`: the marks of the desktop environments and window
@@ -75,7 +80,11 @@ contributors and licensed under GPL-3.0-or-later.
 - `packages/waveos-fallback-shell/assets/wallpaper-golden-gate.jpg`: adapted from
   "Golden Gate Bridge Sunset" by Lucas Amaral (Wikimedia Commons), licensed CC BY-SA 3.0;
   see `packages/waveos-fallback-shell/assets/CREDITS.md` for the attribution and changes.
-  The adapted image remains under CC BY-SA 3.0.
+  The adapted image remains under CC BY-SA 3.0. Compatibility note: CC BY-SA 3.0 is not
+  compatible with GPL-3.0-or-later for a single combined or adapted work, so this image is
+  included as a separate aggregated asset under CC BY-SA 3.0 only; it is not relicensed
+  under the GPL, and the GPL does not apply to it. Redistributors must keep `CREDITS.md`
+  with the image and comply with its CC BY-SA 3.0 attribution and ShareAlike terms.
 - `packages/waveos-fallback-shell/assets/icons/`: original WaveOS artwork drawn for this
   project, licensed GPL-3.0-or-later.
 

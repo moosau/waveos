@@ -13,6 +13,10 @@
 - **Modifications:** Cropped to 16:10 (removing side margins so the bridge sits right-of-center), resized to 1600×1000, given a slight vibrance/contrast/brightness polish, and re-encoded as JPEG (quality 88, progressive, 4:2:2).
 - **License of the adapted file:** The cropped and adjusted wallpaper is likewise made available under CC BY-SA 3.0. Attribution to Lucas Amaral and the license notice above must be preserved when redistributing or modifying it.
 
+### Licence compatibility
+
+CC BY-SA 3.0 is not compatible with GPL-3.0-or-later for creating a single combined or adapted work. WaveOS includes this image as a separate aggregated asset under CC BY-SA 3.0 only; it is not relicensed under the GPL, and the GPL does not apply to this file. Keep this `CREDITS.md` with the image and preserve the attribution and ShareAlike terms above when redistributing or modifying it. If you need a distribution covered solely by GPL-3.0-or-later, remove this image or replace it with original artwork.
+
 ## App icons
 
 All icon PNGs in `icons/` (`waveos-files.png`, `waveos-browser.png`, `waveos-messages.png`, `waveos-mail.png`, `waveos-photos.png`, `waveos-calendar.png`, `waveos-notes.png`, `waveos-music.png`, `waveos-store.png`, `waveos-camera.png`, `waveos-calculator.png`, `waveos-editor.png`, `waveos-terminal.png`, `waveos-settings.png`, `waveos-gallery.png`, `waveos-launchpad.png`, `waveos-downloads.png`, `waveos-trash.png`) are original WaveOS artwork, drawn procedurally for this project. They are not copied from any other vendor's icon set. `waveos-gallery.png` follows the prism mark defined in `src/iconprovider.cpp`.

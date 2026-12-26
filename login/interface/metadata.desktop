@@ -3,9 +3,9 @@
 [SddmGreeterTheme]
 Name=WaveOS Login
 Description=WaveOS login screen
-Author=David Mohammed and WaveOS contributors
+Author=SilentSDDM, Ubuntu Budgie and WaveOS contributors
 Copyright=(C) 2026
-License=LGPL-2.1
+License=GPL-3.0-or-later
 Type=sddm-theme
 Version=1.0
 Website=https://github.com/moosau/waveos

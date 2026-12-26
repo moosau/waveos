@@ -219,6 +219,7 @@ for f in "$REPO/packages/waveos-fallback-shell/assets/icons/"*.png; do
 done
 sudo mkdir -p /usr/local/share/waveos-fallback/icons
 sudo install -m 644 "$REPO/packages/waveos-fallback-shell/assets/wallpaper-golden-gate.jpg" /usr/local/share/waveos-fallback/wallpaper-golden-gate.jpg
+sudo install -m 644 "$REPO/packages/waveos-fallback-shell/assets/CREDITS.md" /usr/local/share/waveos-fallback/CREDITS.md
 sudo install -m 644 "$REPO/packages/waveos-fallback-shell/assets/icons/"*.png /usr/local/share/waveos-fallback/icons/
 
 # KWin scripts. When the ported WaveOS shell is present its own KWin scripts own the

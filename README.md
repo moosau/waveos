@@ -197,6 +197,9 @@ and publishes it only if all of that went well and nothing of WaveOS's crashed.
 
 WaveOS is free software under the GNU General Public License, version 3 or later; see
 [LICENSE](LICENSE). [NOTICE](NOTICE) lists the third-party works and their licences.
+Some bundled assets keep their own licences: the Golden Gate wallpaper in
+`packages/waveos-fallback-shell/assets/` is a separate CC BY-SA 3.0 asset, not GPL, and its
+attribution and compatibility note are in `CREDITS.md` beside it.
 WaveOS is an independent project, not affiliated with or endorsed by any other company or
 project.
 
