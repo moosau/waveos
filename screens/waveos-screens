@@ -1,0 +1,579 @@
+#!/bin/sh
+# Controls WaveOS's screens: how the displays are used (one desktop over all of them, the
+# same picture on each, or a separate desktop on another one), which keyboard, pointer
+# and pen belong to a separate screen, and starting or stopping it. Run as the desktop
+# user.
+#
+#   waveos-screens status
+#   waveos-screens devices
+#   waveos-screens displays
+#   waveos-screens assign keyboard|pointer|pen <id>
+#   waveos-screens clear keyboard|pointer|pen
+#   waveos-screens mode [extend|mirror|separate] [output]
+#   waveos-screens start
+#   waveos-screens stop
+#   waveos-screens watch
+set -eu
+
+# The second desktop has a home of its own, so its apps never meet the main
+# screen's. Settings is the one program that reaches across, and it is told
+# the account's real home.
+account_home=${WAVEOS_REAL_HOME:-$HOME}
+account_runtime=${WAVEOS_REAL_RUNTIME:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}}
+# The main desktop, which owns the displays, wherever this is run from.
+account_wayland=${WAVEOS_REAL_WAYLAND:-${WAYLAND_DISPLAY:-wayland-0}}
+conf_dir=$account_home/.config/waveos
+conf=$conf_dir/screens.conf
+run_dir=$account_runtime/waveos-screens
+pid_file=$run_dir/session.pid
+log_file=$run_dir/session.log
+session=/usr/libexec/waveos-screens-session
+
+ensure_conf() {
+    mkdir -p "$conf_dir"
+    if [ ! -f "$conf" ]; then
+        cat > "$conf" <<'EOF'
+# WaveOS screens: how the displays are used, and a separate screen's own devices.
+mode=extend
+keyboard=
+pointer=
+pen=
+output=auto
+EOF
+    fi
+}
+
+read_key() {
+    ensure_conf
+    sed -n "s/^$1=//p" "$conf" | head -n1
+}
+
+write_key() {
+    ensure_conf
+    key=$1
+    value=$2
+    tmp=$conf.tmp.$$
+    if grep -q "^$key=" "$conf"; then
+        sed "s|^$key=.*|$key=$value|" "$conf" > "$tmp"
+    else
+        cat "$conf" > "$tmp"
+        printf '%s=%s\n' "$key" "$value" >> "$tmp"
+    fi
+    mv "$tmp" "$conf"
+}
+
+# The main desktop's display settings. kscreen-doctor colours what it prints even when
+# nobody is looking.
+doctor() {
+    [ -S "$account_runtime/$account_wayland" ] || [ -S "$account_wayland" ] || return 1
+    XDG_RUNTIME_DIR=$account_runtime WAYLAND_DISPLAY=$account_wayland kscreen-doctor "$@"
+}
+
+# One line per keyboard, pointer or pen: id<TAB>kind<TAB>name. The id is the name the
+# system keeps for the device from one start of the machine to the next (by-id, the
+# device itself whichever socket it is in, or by-path, the socket); its own name
+# (event12) is given out anew each time, and is the last resort. A device that is
+# several (a tablet is a pen, its buttons and a keyboard for the shortcut keys) is
+# listed once, as what it is for.
+list_devices() {
+    python3 - <<'EOF'
+import glob, os, subprocess
+
+def props(node):
+    out = subprocess.run(["udevadm", "info", "--query=property", "--name=" + node],
+                         capture_output=True, text=True).stdout
+    return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+
+def stable(node):
+    for kept in ("by-id", "by-path"):
+        for link in sorted(glob.glob("/dev/input/%s/*" % kept)):
+            if os.path.realpath(link) == node:
+                return "%s/%s" % (kept, os.path.basename(link))
+    return os.path.basename(node)
+
+def physical(event):
+    """The device it is part of: the USB device, or the controller for a built-in one."""
+    path = os.path.realpath("/sys/class/input/%s/device" % event)
+    parts = path.split("/")
+    for i in range(len(parts) - 1, 0, -1):
+        name = parts[i]
+        # A Bluetooth device; the USB device above it is the adapter they all share.
+        if name.startswith("hci") and ":" in name:
+            return "/".join(parts[:i + 1])
+        if "-" in name and ":" not in name and name.split("-")[0].isdigit():
+            return "/".join(parts[:i + 1])
+    return os.path.dirname(path)
+
+# Names the kernel gives that say nothing of the device in front of you.
+VAGUE = ("receiver", "usb device", "usb hid", "hid ", "composite", "dongle", "2.4g")
+
+def name_of(event, p, kind):
+    kernel = open("/sys/class/input/%s/device/name" % event).read().strip()
+    bus = p.get("ID_BUS", "")
+    if bus not in ("usb", "bluetooth"):
+        if kind == "keyboard":
+            return "Built-in Keyboard"
+        if p.get("ID_INPUT_TOUCHPAD") == "1" or "touchpad" in kernel.lower():
+            return "Built-in Touchpad"
+        if p.get("ID_INPUT_TOUCHSCREEN") == "1":
+            return "Touch Screen"
+    name = kernel
+    if any(word in name.lower() for word in VAGUE):
+        vendor = p.get("ID_VENDOR_FROM_DATABASE") or p.get("ID_VENDOR", "").replace("_", " ")
+        model = p.get("ID_MODEL_FROM_DATABASE") or p.get("ID_MODEL", "").replace("_", " ")
+        name = " ".join(word for word in (vendor.split(",")[0].split(" ")[0], model) if word) or kernel
+        name += {"keyboard": " Keyboard", "pointer": " Mouse"}.get(kind, "")
+    for suffix in (" Mouse Mouse", " Keyboard Keyboard"):
+        if name.endswith(suffix):
+            name = name[: -len(suffix.split(" ")[-1]) - 1]
+    if kind == "pen" and "pen" not in name.lower() and "tablet" not in name.lower():
+        name += " Pen"
+    return name
+
+found = {}
+for node in sorted(glob.glob("/dev/input/event*"), key=lambda n: int(n[16:])):
+    event = os.path.basename(node)
+    p = props(node)
+    if p.get("ID_INPUT_TABLET") == "1" and p.get("ID_INPUT_TABLET_PAD") != "1":
+        kind = "pen"
+    elif p.get("ID_INPUT_KEYBOARD") == "1":
+        kind = "keyboard"
+    elif p.get("ID_INPUT_MOUSE") == "1" or p.get("ID_INPUT_TOUCHPAD") == "1":
+        kind = "pointer"
+    else:
+        continue
+    whole = physical(event)
+    found.setdefault(whole, []).append((kind, node, event, p))
+
+shown = set()
+for parts in found.values():
+    kinds = {kind for kind, *_ in parts}
+    for kind, node, event, p in parts:
+        # A tablet's mouse and keyboard parts are not offered on their own.
+        if "pen" in kinds and kind != "pen":
+            continue
+        # A touchpad that is also listed as a mouse is one touchpad.
+        if kind == "pointer" and p.get("ID_INPUT_TOUCHPAD") != "1" and any(
+                q.get("ID_INPUT_TOUCHPAD") == "1" for k, _, _, q in parts if k == "pointer"):
+            continue
+        name = name_of(event, p, kind)
+        if (kind, name, id(parts)) in shown:
+            continue
+        shown.add((kind, name, id(parts)))
+        print("%s\t%s\t%s" % (stable(node), kind, name))
+EOF
+}
+
+# One line per screen that is on:
+#   name<TAB>WxH+X+Y<TAB>primary|extra<TAB>label<TAB>refresh<TAB>scale<TAB>mirrors
+# label is what is printed on the screen, mirrors the screen it shows, if it shows
+# another one's picture.
+list_displays() {
+    doctor -o 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | awk '
+        function finish() {
+            if (name != "" && on && there && size != "") {
+                count++
+                names[id] = name
+                line[count] = name "\t" size "+" place "\t" (first ? "primary" : "extra") "\t" kind "\t" rate "\t" scale
+                source[count] = src
+            }
+        }
+        $1 == "Output:" { finish(); id = $2; name = $3; on = 0; there = 0; first = 0; size = ""; kind = ""; rate = ""; scale = "1"; src = 0 }
+        $1 == "enabled" { on = 1 }
+        $1 == "connected" { there = 1 }
+        $1 == "priority" && $2 == 1 { first = 1 }
+        $1 == "Panel" || $1 == "HDMI" || $1 == "DisplayPort" || $1 == "DVI" || $1 == "VGA" || $1 == "Virtual" || $1 == "Unknown" { kind = $1 }
+        /replication source:/ { s = $0; sub(/.*source: */, "", s); src = s + 0 }
+        $1 == "Modes:" { for (i = 2; i <= NF; i++) if ($i ~ /\*/) { r = $i; sub(/.*@/, "", r); sub(/[*!]+/, "", r); rate = int(r + 0.5) } }
+        $1 == "Geometry:" { place = $2; sub(",", "+", place); size = $3 }
+        $1 == "Scale:" { scale = $2 }
+        END {
+            finish()
+            for (i = 1; i <= count; i++)
+                print line[i] "\t" (source[i] ? names[source[i]] : "")
+        }
+    ' | while IFS="$(printf '\t')" read -r name geo role kind rate scale mirrors; do
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$geo" "$role" "$(display_label "$name" "$kind")" "$rate" "$scale" "$mirrors" "$kind"
+    done
+}
+
+# What a person calls the screen: the name in the monitor's own description of itself,
+# or what kind of screen it is. Kept until the monitor on that socket changes, since
+# Settings asks every few seconds.
+display_label() {
+    cache=$run_dir/labels
+    for edid in /sys/class/drm/card*-"$1"/edid; do
+        # sysfs gives every file the size 0, edid too; it is read to know.
+        [ -r "$edid" ] || continue
+        sum=$(cksum < "$edid" | cut -d' ' -f1)
+        known=$(sed -n "s/^$1 $sum //p" "$cache" 2>/dev/null | head -n1)
+        if [ -n "$known" ]; then
+            printf '%s\n' "$known"
+            return 0
+        fi
+        label=$(edid_label "$edid" "$2")
+        mkdir -p "$run_dir"
+        { grep -v "^$1 " "$cache" 2>/dev/null || true; printf '%s %s %s\n' "$1" "$sum" "$label"; } > "$cache.$$"
+        mv "$cache.$$" "$cache"
+        printf '%s\n' "$label"
+        return 0
+    done
+    kind_label "$2"
+}
+
+kind_label() {
+    case "$1" in
+        Panel) echo "Built-in Display" ;;
+        *) echo "Display" ;;
+    esac
+}
+
+edid_label() {
+    model=$(python3 -c '
+import sys
+data = open(sys.argv[1], "rb").read()
+makers = {"SAM": "Samsung", "SEC": "Samsung", "DEL": "Dell", "GSM": "LG", "ACR": "Acer",
+          "AUS": "ASUS", "BNQ": "BenQ", "HWP": "HP", "LEN": "Lenovo", "PHL": "Philips",
+          "VSC": "ViewSonic", "AOC": "AOC", "MSI": "MSI", "SNY": "Sony", "HPN": "HP",
+          "GBT": "Gigabyte", "IVM": "iiyama", "NEC": "NEC", "EIZ": "EIZO", "XMI": "Xiaomi"}
+code = ""
+if len(data) >= 10:
+    word = (data[8] << 8) | data[9]
+    code = "".join(chr(64 + ((word >> shift) & 31)) for shift in (10, 5, 0))
+model = ""
+for at in range(54, 126, 18):
+    block = data[at:at + 18]
+    if len(block) == 18 and block[:3] == b"\0\0\0" and block[3] == 0xFC:
+        model = block[5:].split(b"\n")[0].decode("ascii", "replace").strip()
+        break
+maker = makers.get(code, "")
+if model and maker and not model.lower().startswith(maker.lower()):
+    model = maker + " " + model
+print(model)
+' "$1" 2>/dev/null || true)
+    if [ -n "$model" ]; then
+        printf '%s\n' "$model"
+    else
+        kind_label "$2"
+    fi
+}
+
+# The screen a separate desktop goes on, as name|WxH+X+Y: the one named in the
+# settings, or the first that is not the main one.
+pick_output() {
+    wanted=$(read_key output)
+    displays=$(list_displays)
+    found=
+    if [ "$wanted" != auto ]; then
+        found=$(printf '%s\n' "$displays" | awk -F '\t' -v want="$wanted" '$1 == want { print $1 "|" $2; exit }')
+    fi
+    if [ -z "$found" ]; then
+        # The laptop's own screen is the main person's, even when Plasma has made the
+        # monitor the main display: a monitor first, and only then whatever is not main.
+        found=$(printf '%s\n' "$displays" | awk -F '\t' '
+            $8 != "Panel" && $3 == "extra" && !a { a = $1 "|" $2 }
+            $8 != "Panel" && !b { b = $1 "|" $2 }
+            $3 == "extra" && !c { c = $1 "|" $2 }
+            END { if (a) print a; else if (b && NR > 1) print b; else if (c) print c }
+        ')
+    fi
+    if [ -z "$found" ]; then
+        echo "need a second display connected" >&2
+        return 1
+    fi
+    printf '%s\n' "$found"
+}
+
+running() {
+    [ -f "$pid_file" ] && kill -0 "$(cat "$pid_file")" 2>/dev/null
+}
+
+# extend: each screen is its own area of one desktop. mirror: every extra screen
+# shows the main one. separate: an extra screen is a desktop of its own.
+mirrored() {
+    list_displays | awk -F '\t' '$7 != "" { found = 1 } END { exit found ? 0 : 1 }'
+}
+
+extras() {
+    list_displays | awk -F '\t' '$3 == "extra"' | wc -l
+}
+
+current_mode() {
+    if running; then
+        printf 'separate\n'
+    elif mirrored; then
+        printf 'mirror\n'
+    else
+        printf 'extend\n'
+    fi
+}
+
+primary_geometry() {
+    list_displays | awk -F '\t' '$3 == "primary" { print $1 "\t" $2; exit }'
+}
+
+# Put every extra screen to the right of the main one, each showing its own area.
+layout_extend() {
+    primary=$(primary_geometry) || true
+    [ -n "$primary" ] || return 0
+    tab=$(printf '\t')
+    IFS=$tab read -r pname pgeo <<EOF
+$primary
+EOF
+    width=${pgeo%%x*}
+    x=$width
+    args="output.$pname.position.0,0"
+    while IFS=$tab read -r name geo role _; do
+        [ "$role" = extra ] || continue
+        args="$args output.$name.mirror.none output.$name.position.$x,0"
+        w=${geo%%x*}
+        x=$((x + w))
+    done <<EOF
+$(list_displays)
+EOF
+    # Names of screens have no spaces; the words are the doctor's own arguments.
+    # shellcheck disable=SC2086
+    doctor $args >/dev/null
+}
+
+# Every extra screen shows the main one.
+layout_mirror() {
+    primary=$(primary_geometry) || true
+    [ -n "$primary" ] || return 0
+    tab=$(printf '\t')
+    IFS=$tab read -r pname pgeo <<EOF
+$primary
+EOF
+    args=
+    while IFS=$tab read -r name geo role _; do
+        [ "$role" = extra ] || continue
+        args="$args output.$name.mirror.$pname"
+    done <<EOF
+$(list_displays)
+EOF
+    [ -n "$args" ] || return 0
+    # shellcheck disable=SC2086
+    doctor $args >/dev/null
+}
+
+cmd_mode() {
+    choice=${1:-}
+    screen=${2:-}
+    if [ -z "$choice" ]; then
+        current_mode
+        return 0
+    fi
+    case "$choice" in
+        extend|mirror|separate) ;;
+        *) echo "mode extend|mirror|separate [output]" >&2; return 1 ;;
+    esac
+    previous=$(read_key output)
+    if [ -n "$screen" ]; then
+        write_key output "$screen"
+    fi
+    write_key mode "$choice"
+    case "$choice" in
+        extend)
+            if running; then cmd_stop; fi
+            layout_extend
+            ;;
+        mirror)
+            if running; then cmd_stop; fi
+            layout_mirror
+            ;;
+        separate)
+            # The second desktop fills one screen. That screen has to be its own
+            # area first; a mirror has no place of its own to fill.
+            if mirrored; then layout_extend; sleep 1; fi
+            if ! running || { [ -n "$screen" ] && [ "$screen" != "$previous" ]; }; then
+                if running; then cmd_stop; fi
+                cmd_start
+            fi
+            ;;
+    esac
+}
+
+# What the settings say the screens should be, made so. Run when a display comes or
+# goes, and at login: Plasma decides on its own how a screen it sees plugged in is used,
+# and it is not always the way that was chosen here.
+apply_mode() {
+    [ "$(extras)" -gt 0 ] || return 0
+    case "$(read_key mode)" in
+        mirror)
+            mirrored || layout_mirror
+            ;;
+        separate)
+            if mirrored; then layout_extend; sleep 1; fi
+            running || cmd_start
+            ;;
+        *)
+            ! mirrored || layout_extend
+            ;;
+    esac
+}
+
+cmd_watch() {
+    # One watcher per login.
+    mkdir -p "$run_dir"
+    exec 9>"$run_dir/watch.lock"
+    if ! flock -n 9; then
+        echo "already watching"
+        return 0
+    fi
+    # Plasma puts a screen it sees plugged in to use within a second or two; this
+    # comes after it.
+    sleep 3
+    apply_mode || true
+    udevadm monitor --udev --subsystem-match=drm 2>/dev/null | while read -r line; do
+        case "$line" in
+            UDEV*change*|UDEV*add*|UDEV*remove*) ;;
+            *) continue ;;
+        esac
+        # One plug is several events. Each is followed by the same check, which changes
+        # nothing once the screens are as chosen.
+        sleep 3
+        apply_mode || true
+    done
+}
+
+cmd_status() {
+    if running; then
+        state=running
+    else
+        state=stopped
+    fi
+    printf 'state=%s\n' "$state"
+    printf 'keyboard=%s\n' "$(read_key keyboard)"
+    printf 'pointer=%s\n' "$(read_key pointer)"
+    printf 'pen=%s\n' "$(read_key pen)"
+    printf 'output=%s\n' "$(read_key output)"
+    # Asked of the main desktop once; Settings asks for this every few seconds.
+    [ -n "${displays+set}" ] || displays=$(list_displays)
+    if [ "$state" = running ]; then
+        mode=separate
+    elif printf '%s\n' "$displays" | awk -F '\t' '$7 != "" { found = 1 } END { exit found ? 0 : 1 }'; then
+        mode=mirror
+    else
+        mode=extend
+    fi
+    printf 'mode=%s\n' "$mode"
+    printf 'chosen=%s\n' "$(read_key mode)"
+    printf 'extra_displays=%s\n' "$(printf '%s\n' "$displays" | awk -F '\t' '$3 == "extra"' | wc -l)"
+    # own: the second desktop has the assigned devices to itself. seat: its window
+    # manager reads them, and a pen has its pressure.
+    if [ "$state" = running ] && [ -f "$run_dir/input" ]; then
+        printf 'input=own\n'
+    else
+        printf 'input=shared\n'
+    fi
+    if [ "$state" = running ] && [ -f "$run_dir/seat" ]; then
+        printf 'pressure=yes\n'
+    else
+        printf 'pressure=no\n'
+    fi
+}
+
+# What Settings shows, at once: the status, a line [displays], the displays, and with
+# "devices", a line [devices] and the devices.
+cmd_overview() {
+    displays=$(list_displays)
+    cmd_status
+    echo "[displays]"
+    [ -z "$displays" ] || printf '%s\n' "$displays"
+    if [ "${1:-}" = devices ]; then
+        echo "[devices]"
+        list_devices
+    fi
+}
+
+cmd_start() {
+    if running; then
+        echo "already running"
+        return 0
+    fi
+    if [ ! -x "$session" ]; then
+        echo "not installed: $session" >&2
+        return 1
+    fi
+    target=$(pick_output) || return 1
+    mkdir -p "$run_dir"
+    rm -f "$pid_file" "$run_dir/input"
+    # A process group of its own, so that stop can end everything it started. It is
+    # started from the main desktop's surroundings, wherever this is run from.
+    env HOME="$account_home" XDG_RUNTIME_DIR="$account_runtime" WAYLAND_DISPLAY="$account_wayland" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=$account_runtime/bus" \
+        XDG_CONFIG_HOME="$account_home/.config" XDG_CACHE_HOME="$account_home/.cache" \
+        XDG_DATA_HOME="$account_home/.local/share" \
+        WAVEOS_SCREENS_OUTPUT="${target%%|*}" \
+        WAVEOS_SCREENS_GEOMETRY="${target#*|}" \
+        WAVEOS_SCREENS_CONF="$conf" \
+        WAVEOS_SCREENS_RUNDIR="$run_dir" \
+        setsid "$session" >"$log_file" 2>&1 < /dev/null 9>&- &
+    # Long enough for it to have failed, if it is going to.
+    sleep 2
+    if ! running; then
+        echo "failed to start; see $log_file" >&2
+        return 1
+    fi
+    echo "started on ${target%%|*}"
+}
+
+cmd_stop() {
+    if ! running; then
+        echo "not running"
+        return 0
+    fi
+    pid=$(cat "$pid_file")
+    # Asked of the session alone, which closes what is open on it before its desktop.
+    kill -TERM "$pid" 2>/dev/null || true
+    tries=0
+    while [ "$tries" -lt 40 ] && kill -0 "$pid" 2>/dev/null; do
+        sleep 0.2
+        tries=$((tries + 1))
+    done
+    # Whatever is left of the group: the programs that were open on the second screen.
+    kill -KILL "-$pid" 2>/dev/null || true
+    rm -f "$pid_file" "$run_dir/input" "$run_dir/seat" "$run_dir/devices"
+    echo "stopped"
+}
+
+# A second desktop that is up takes the change at once.
+applied() {
+    if running; then
+        kill -USR1 "$(cat "$pid_file")"
+    fi
+}
+
+usage() {
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+cmd=${1:-}
+case "$cmd" in
+    status) cmd_status ;;
+    overview) cmd_overview "${2:-}" ;;
+    devices) list_devices ;;
+    displays) list_displays ;;
+    assign)
+        kind=${2:?keyboard, pointer or pen}
+        id=${3:?device id, as waveos-screens devices gives it}
+        case "$kind" in keyboard|pointer|pen) ;; *) echo "assign keyboard|pointer|pen <id>" >&2; exit 1 ;; esac
+        case "$id" in *..*|/*) echo "not a device id: $id" >&2; exit 1 ;; esac
+        write_key "$kind" "$id"
+        applied
+        echo "$kind=$id"
+        ;;
+    clear)
+        kind=${2:?keyboard, pointer or pen}
+        case "$kind" in keyboard|pointer|pen) ;; *) echo "clear keyboard|pointer|pen" >&2; exit 1 ;; esac
+        write_key "$kind" ""
+        applied
+        echo "$kind="
+        ;;
+    mode) cmd_mode "${2:-}" "${3:-}" ;;
+    start) cmd_start ;;
+    stop) cmd_stop ;;
+    watch) cmd_watch ;;
+    ''|-h|--help) usage ;;
+    *) echo "unknown command: $cmd" >&2; usage >&2; exit 1 ;;
+esac

@@ -1,0 +1,57 @@
+#!/bin/sh
+# Changes what the login screen shows, for Settings > Lock Screen: a key of
+# /etc/sddm/login.conf, the file the login and lock screens lay over their own settings as
+# they appear. Only the keys below can be changed; the rest of the file stays as it is.
+# Run as root (Settings runs it through pkexec, which asks for an administrator).
+#   waveos-login-option power on|off        the Sleep, Restart and Shut Down buttons
+#   waveos-login-option name-photo on|off   the account's picture and name
+#   waveos-login-option message on|off      the message, shown or not
+#   waveos-login-option message-text <text> the message (one line)
+# Several can be given at once, one after the other, with one password asked for.
+set -eu
+conf=/etc/sddm/login.conf
+
+onoff() {
+    case "$1" in
+    on) echo true ;;
+    off) echo false ;;
+    *) echo "on or off, not $1" >&2; exit 2 ;;
+    esac
+}
+
+# Sets `key` in `section` to `value`: replaced in its section, or added at the section's
+# end, or the section added at the file's end.
+set_key() {
+    awk -v section="$1" -v key="$2" -v value="$3" '
+        function flush() { if (inside && !done) { print key " = " value; done = 1 } }
+        $0 == section { print; inside = 1; next }
+        /^\[/ { flush(); inside = 0 }
+        inside && $0 ~ "^[ \t]*" key "[ \t]*=" { if (!done) { print key " = " value; done = 1 }; next }
+        { print }
+        END { flush(); if (!done) { print ""; print section; print key " = " value } }
+    ' "$conf" > "$conf.new"
+    chmod 644 "$conf.new"
+    mv "$conf.new" "$conf"
+}
+
+[ $# -ge 2 ] || { echo "usage: waveos-login-option <option> <value> [<option> <value>...]" >&2; exit 2; }
+[ -e "$conf" ] || install -Dm644 /dev/null "$conf"
+
+while [ $# -ge 2 ]; do
+    option=$1
+    value=$2
+    shift 2
+    case "$option" in
+    power) set_key '[LoginScreen.MenuArea.Power]' display "$(onoff "$value")" ;;
+    name-photo) set_key '[LoginScreen.LoginArea]' show-name-photo "$(onoff "$value")" ;;
+    message) set_key '[LoginScreen.Message]' display "$(onoff "$value")" ;;
+    message-text)
+        # One line, in quotes, with the quotes and backslashes in it taken out.
+        set_key '[LoginScreen.Message]' text "\"$(printf '%s' "$value" | tr -d '\n\r"\\' | cut -c1-200)\""
+        ;;
+    *)
+        echo "no such option: $option" >&2
+        exit 2
+        ;;
+    esac
+done

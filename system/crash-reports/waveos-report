@@ -1,0 +1,96 @@
+#!/bin/sh
+# Writes down what has gone wrong on this computer lately, as one text file to read:
+# programs that crashed (with where they were when they did), what failed, WaveOS's
+# errors and the kernel's, from this start and the one before, and the last update's log.
+# Run as root, by waveos-report.service: a few minutes after start-up, once a day, and
+# whenever a program has crashed.
+#
+#   waveos-report          writes /var/log/waveos/reports/report-<when>.txt, and
+#                          /var/log/waveos/reports/latest.txt pointing at it
+#
+# Reports stay on this computer; nothing is sent anywhere. The last 30 are kept. They are
+# readable by root and the adm group (the first account is in it).
+set -u
+reports=/var/log/waveos/reports
+keep=30
+when=$(date +%Y%m%d-%H%M%S)
+report=$reports/report-$when.txt
+
+install -d -m 750 -g adm "$reports"
+# Started by a crash, the crash is still being written down: it is waited for, a minute
+# at most, so that it is in the report.
+for _ in $(seq 1 30); do
+    systemctl list-units --no-legend --state=active 'systemd-coredump@*' 2> /dev/null | grep -q . || break
+    sleep 2
+done
+umask 027
+
+section() {
+    printf '\n===== %s =====\n' "$*"
+}
+
+{
+    echo "WaveOS report, $(date '+%Y-%m-%d %H:%M:%S %Z')"
+    echo "WaveOS $(cat /usr/share/waveos/VERSION 2> /dev/null || echo '?') on $(hostname), kernel $(uname -r)"
+    echo "Started $(uptime -s), up $(uptime -p | sed 's/^up //')"
+    installed=$(readlink -f /var/lib/waveos/bundles/current 2> /dev/null)
+    echo "Release kept as installed: ${installed:-none}"
+
+    section "Programs that crashed, the last 7 days"
+    coredumpctl list --no-pager --since=-7d 2> /dev/null || echo "(none recorded)"
+
+    section "Where the last crashes were"
+    # The last five, each with the stack of the thread that crashed.
+    coredumpctl list --no-pager --since=-7d --json=short 2> /dev/null |
+        python3 -c '
+import json, sys
+try:
+    dumps = json.load(sys.stdin)
+except ValueError:
+    dumps = []
+for dump in dumps[-5:]:
+    print(dump.get("pid"))
+' | while read -r pid; do
+            # Without the list of every library it had loaded, which buries the stack.
+            coredumpctl info --no-pager "$pid" 2> /dev/null | grep -vE '^ +Module |^ +(Control Group|Slice|Owner UID|Boot ID|Machine ID|Storage|Size on Disk): ' | sed -n '1,45p'
+            echo
+        done
+
+    section "What failed"
+    systemctl --failed --no-pager --no-legend 2> /dev/null
+    for user in $(loginctl list-users --no-legend 2> /dev/null | awk '{print $2}'); do
+        uid=$(id -u "$user" 2> /dev/null) || continue
+        failed=$(runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user --failed --no-pager --no-legend 2> /dev/null)
+        [ -z "$failed" ] || printf '%s:\n%s\n' "$user" "$failed"
+    done
+
+    section "WaveOS's shell stopping and starting again, the last 7 days"
+    journalctl --no-pager --since=-7d -o short-iso 2> /dev/null | grep -E 'waveos-shell-keeper' | tail -n 40
+
+    for boot in 0 -1; do
+        [ "$boot" = 0 ] && which="this start" || which="the start before"
+        section "Errors, $which"
+        journalctl --no-pager -b "$boot" -p err -o short-iso 2> /dev/null | tail -n 150
+        section "WaveOS's own messages, $which"
+        journalctl --no-pager -b "$boot" -o short-iso 2> /dev/null |
+            grep -iE 'waveos|pearos|kwin_wayland|plasmashell|sddm' | grep -iE 'error|warn|fail|crash|abort|segfault|qml|cannot|unable' | tail -n 120
+        section "The kernel, $which"
+        journalctl --no-pager -b "$boot" -k -p warning -o short-iso 2> /dev/null | tail -n 60
+    done
+
+    section "How the start before ended"
+    journalctl --no-pager -b -1 -n 25 -o short-iso 2> /dev/null
+
+    section "The last update"
+    cat /var/lib/waveos/update-state 2> /dev/null
+    tail -n 40 /var/log/waveos-update.log 2> /dev/null
+
+    section "Memory and disk"
+    free -h
+    df -h / /home 2> /dev/null | uniq
+} > "$report" 2>&1
+
+chgrp adm "$report"
+ln -sfn "$(basename "$report")" "$reports/latest.txt"
+# The oldest go.
+ls -1 "$reports"/report-*.txt 2> /dev/null | sort | head -n "-$keep" | xargs -r rm -f

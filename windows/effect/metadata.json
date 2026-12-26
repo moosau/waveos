@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Category": "Window Open/Close Animation",
+        "Description": "Windows grow in as they open and fade out as they close",
+        "EnabledByDefault": false,
+        "Id": "waveos_windowopen",
+        "License": "GPL-2.0+",
+        "Name": "WaveOS window open and close"
+    },
+    "X-KDE-Ordering": 60,
+    "X-KWin-Exclusive-Category": "toplevel-open-close-animation",
+    "X-Plasma-API": "javascript"
+}

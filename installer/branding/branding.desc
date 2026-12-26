@@ -1,0 +1,46 @@
+# How the installer presents itself: WaveOS's name, its pictures, and the shape of its
+# window. Its pages are the .qml files beside this one, each named after the step it is,
+# and Look.qml holds their colours and sizes. The one step that cannot be drawn that way,
+# choosing the disk, is styled by stylesheet.qss.
+---
+componentName: waveos
+
+# The installer fills the screen, as WaveOS's Setup does: the wallpaper out of focus, with
+# each step on one panel in the middle of it. There is no list of steps down the side;
+# the dots in the bar along the bottom say where one is.
+windowExpanding: fullscreen
+windowSize: 960px,680px
+windowPlacement: center
+sidebar: none
+navigation: qml,bottom
+
+welcomeStyleCalamares: false
+welcomeExpandingLogo: false
+
+strings:
+    productName:         WaveOS
+    shortProductName:    WaveOS
+    version:             @VERSION@
+    shortVersion:        @VERSION@
+    versionedName:       WaveOS @VERSION@
+    shortVersionedName:  WaveOS @VERSION@
+    bootloaderEntryName: WaveOS
+    productUrl:          https://github.com/moosau/waveos
+    supportUrl:          https://github.com/moosau/waveos/issues
+    knownIssuesUrl:      https://github.com/moosau/waveos/issues
+    releaseNotesUrl:     https://github.com/moosau/waveos/releases
+
+images:
+    productLogo:         "logo.png"
+    productIcon:         "logo.png"
+    productWelcome:      "logo.png"
+
+slideshow:               "show.qml"
+slideshowAPI:            2
+
+# Read by the parts of the installer that are not reached by the stylesheet.
+style:
+    SidebarBackground:        "#1c1c1e"
+    SidebarText:              "#f5f5f5"
+    SidebarTextCurrent:       "#0a84ff"
+    SidebarBackgroundCurrent: "#2a2a2c"

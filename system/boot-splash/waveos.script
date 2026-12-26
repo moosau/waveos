@@ -1,0 +1,224 @@
+# WaveOS's start-up and shut-down screen, for Plymouth's script plugin.
+#
+# How WaveOS starts: black, WaveOS's mark in white a little above the middle, and under it
+# a thin bar that fills as the computer starts. The same picture as the session splash
+# shown after logging in (system/session-splash), at its sizes, so starting up reads as
+# one thing from the first moment to the desktop. Shutting down and restarting show the
+# mark alone. The pictures are drawn by build.py. Plymouth calls refresh() about fifty
+# times a second.
+
+screen.w = Window.GetWidth();
+screen.h = Window.GetHeight();
+screen.x = Window.GetX();
+screen.y = Window.GetY();
+# The size the pictures are placed for. The graphics card's own driver, once it loads, may
+# give the screen another size than the firmware did; place() then puts them in its middle.
+# Points to pixels: 2 on a screen 1600 pixels high or more, as the desktop scales one.
+# The pictures for that scale are named with it.
+if (screen.h >= 1600) {
+    scale = 2;
+    size = "-2.png";
+} else {
+    scale = 1;
+    size = "-1.png";
+}
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+# --- The mark: 90 points, its middle 27 points above the screen's (Splash.qml).
+mark.image = Image("mark" + size);
+mark.size = mark.image.GetWidth();
+mark.x = screen.x + Math.Int(screen.w / 2 - mark.size / 2);
+mark.y = screen.y + Math.Int(screen.h / 2 - 27 * scale - mark.size / 2);
+mark.sprite = Sprite(mark.image);
+mark.sprite.SetPosition(mark.x, mark.y, 10);
+
+# --- The bar: 216 by 4 points, 36 points under the mark. Only while starting, and while
+# installing updates as it starts.
+mode = Plymouth.GetMode();
+bar.shown = (mode == "boot" || mode == "updates" || mode == "system-upgrade" || mode == "firmware-upgrade");
+bar.track = Image("track" + size);
+bar.w = bar.track.GetWidth();
+bar.h = bar.track.GetHeight();
+bar.x = screen.x + Math.Int(screen.w / 2 - bar.w / 2);
+bar.y = mark.y + mark.size + 36 * scale;
+bar.end = Math.Int(bar.h / 2);
+track.sprite = Sprite(bar.track);
+track.sprite.SetPosition(bar.x, bar.y, 10);
+left.sprite = Sprite(Image("fill-left" + size));
+left.sprite.SetPosition(bar.x, bar.y, 11);
+right.sprite = Sprite(Image("fill-right" + size));
+right.sprite.SetZ(11);
+middle.image = Image("fill-middle" + size);
+middle.sprite = Sprite();
+middle.sprite.SetZ(11);
+if (!bar.shown) {
+    track.sprite.SetOpacity(0);
+    left.sprite.SetOpacity(0);
+    right.sprite.SetOpacity(0);
+}
+
+# How far starting has got, as Plymouth reckons it from how long the last starts took;
+# the bar eases towards it rather than jumping.
+progress.wanted = 0;
+progress.shown = 0;
+progress.middle = -1;
+
+fun boot_progress(duration, part) {
+    if (part > global.progress.wanted) {
+        global.progress.wanted = part;
+    }
+}
+Plymouth.SetBootProgressFunction(boot_progress);
+
+# The disk's password: whether it is being asked for, what was asked last and how often, and
+# whether the answer to that was wrong.
+asked.now = 0;
+asked.text = "";
+asked.times = 0;
+asked.wrong = 0;
+
+fun draw_bar() {
+    # Starting goes on while the password is asked for, and a scrap of the bar showed through.
+    if (!global.bar.shown || global.asked.now) {
+        return;
+    }
+    filled = Math.Int(global.bar.end * 2 + (global.bar.w - global.bar.end * 2) * global.progress.shown);
+    inner = filled - global.bar.end * 2;
+    if (inner != global.progress.middle) {
+        global.progress.middle = inner;
+        if (inner > 0) {
+            global.middle.sprite.SetImage(global.middle.image.Scale(inner, global.bar.h));
+            global.middle.sprite.SetPosition(global.bar.x + global.bar.end, global.bar.y, 11);
+            global.middle.sprite.SetOpacity(1);
+        } else {
+            global.middle.sprite.SetOpacity(0);
+        }
+        global.right.sprite.SetPosition(global.bar.x + filled - global.bar.end, global.bar.y, 11);
+    }
+}
+
+fun place() {
+    global.screen.w = Window.GetWidth();
+    global.screen.h = Window.GetHeight();
+    global.screen.x = Window.GetX();
+    global.screen.y = Window.GetY();
+    global.mark.x = global.screen.x + Math.Int(global.screen.w / 2 - global.mark.size / 2);
+    global.mark.y = global.screen.y + Math.Int(global.screen.h / 2 - 27 * global.scale - global.mark.size / 2);
+    global.mark.sprite.SetPosition(global.mark.x, global.mark.y, 10);
+    global.bar.x = global.screen.x + Math.Int(global.screen.w / 2 - global.bar.w / 2);
+    global.bar.y = global.mark.y + global.mark.size + 36 * global.scale;
+    global.track.sprite.SetPosition(global.bar.x, global.bar.y, 10);
+    global.left.sprite.SetPosition(global.bar.x, global.bar.y, 11);
+    # Drawn again whole.
+    global.progress.middle = -1;
+}
+
+fun refresh() {
+    if (Window.GetWidth() != global.screen.w || Window.GetHeight() != global.screen.h
+        || Window.GetX() != global.screen.x || Window.GetY() != global.screen.y) {
+        place();
+    }
+    global.progress.shown = global.progress.shown + (Math.Min(1, global.progress.wanted) - global.progress.shown) * 0.06;
+    draw_bar();
+}
+Plymouth.SetRefreshFunction(refresh);
+draw_bar();
+
+# --- What the system has to say: WaveOS's disc, when it is to be taken out and Enter pressed.
+# It is shown under the mark, as a picture (build.py says why); without it the computer only
+# seemed to have stopped. That is the one thing said that needs an answer; nothing else is.
+# Both pictures of words are read now, not as they are asked for: by the time the disc is to
+# be taken out its files can no longer be read, and there was only the mark.
+said.disc = Image("said-disc" + size);
+said.unlock = Image("said-unlock" + size);
+said.wrong = Image("said-wrong" + size);
+said.sprite = Sprite();
+said.sprite.SetZ(20);
+
+fun display_message(text) {
+    if (!text || Plymouth.GetMode() == "boot") {
+        global.said.sprite.SetOpacity(0);
+        return;
+    }
+    global.said.image = global.said.disc;
+    global.said.sprite.SetImage(global.said.image);
+    global.said.sprite.SetPosition(global.screen.x + Math.Int(global.screen.w / 2 - global.said.image.GetWidth() / 2),
+                                   global.bar.y + 24 * global.scale, 20);
+    global.said.sprite.SetOpacity(1);
+}
+fun hide_message(text) {
+    global.said.sprite.SetOpacity(0);
+}
+Plymouth.SetDisplayMessageFunction(display_message);
+Plymouth.SetHideMessageFunction(hide_message);
+
+# --- A disk that has to be unlocked: its question under the mark, in place of the bar,
+# and a dot for each character typed.
+prompt.sprite = Sprite();
+prompt.sprite.SetZ(20);
+bullet.image = Image("bullet" + size);
+
+fun show_bar(opacity) {
+    if (global.bar.shown) {
+        global.track.sprite.SetOpacity(opacity);
+        global.left.sprite.SetOpacity(opacity);
+        global.right.sprite.SetOpacity(opacity);
+        # Drawn again whole when it comes back.
+        global.middle.sprite.SetOpacity(0);
+        global.progress.middle = -1;
+    }
+}
+
+fun display_password(text, count) {
+    if (!global.asked.now) {
+        # The same question once more is the only word there is of a password that was not right:
+        # each names its disk, so the next disk's is another.
+        global.asked.wrong = global.asked.times > 0 && text == global.asked.text;
+        global.asked.text = text;
+        global.asked.times++;
+        global.asked.now = 1;
+    }
+    show_bar(0);
+    global.said.sprite.SetOpacity(0);
+    if (global.asked.wrong) {
+        global.prompt.image = global.said.wrong;
+    } else {
+        global.prompt.image = global.said.unlock;
+    }
+    global.prompt.sprite.SetImage(global.prompt.image);
+    global.prompt.sprite.SetPosition(global.screen.x + Math.Int(global.screen.w / 2 - global.prompt.image.GetWidth() / 2),
+                                     global.bar.y - 8 * global.scale, 20);
+    global.prompt.sprite.SetOpacity(1);
+    i = 0;
+    while (i < 40) {
+        if (!global.bullets[i]) {
+            global.bullets[i] = Sprite(global.bullet.image);
+        }
+        if (i < count) {
+            global.bullets[i].SetPosition(global.screen.x + Math.Int(global.screen.w / 2 + (i - count / 2) * 14 * global.scale),
+                                          global.bar.y + 28 * global.scale, 20);
+            global.bullets[i].SetOpacity(1);
+        } else {
+            global.bullets[i].SetOpacity(0);
+        }
+        i++;
+    }
+}
+
+fun display_normal() {
+    global.asked.now = 0;
+    global.prompt.sprite.SetOpacity(0);
+    i = 0;
+    while (i < 40) {
+        if (global.bullets[i]) {
+            global.bullets[i].SetOpacity(0);
+        }
+        i++;
+    }
+    show_bar(1);
+}
+
+Plymouth.SetDisplayPasswordFunction(display_password);
+Plymouth.SetDisplayNormalFunction(display_normal);

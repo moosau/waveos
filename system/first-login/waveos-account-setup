@@ -1,0 +1,31 @@
+#!/bin/sh
+# Makes an account's desktop the WaveOS one the first time it logs in, and again after WaveOS
+# is updated: what apply.sh does, for an account nobody ran it for, such as one created by
+# the installer. Started with every session; does nothing once the account is up to date.
+# The welcome, Setup, is started on its own at the very start of the session (its own
+# autostart entry), over the screen while this puts the desktop in place behind it.
+set -eu
+# The per-account half of WaveOS, as install.sh left it, and the version it is.
+account=/usr/share/waveos/account
+version=$(cat "$account/VERSION")
+done_mark="${XDG_CONFIG_HOME:-$HOME/.config}/waveos/account-applied"
+
+if [ "$(cat "$done_mark" 2> /dev/null)" != "$version" ]; then
+    # The layout is given to the desktop shell, which takes a moment to come up.
+    tries=0
+    until qdbus6 org.kde.plasmashell /PlasmaShell > /dev/null 2>&1; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 60 ] || break
+        sleep 1
+    done
+
+    # A step that fails is tried again at the next login; it does not keep the welcome
+    # from being shown.
+    if sh "$account/apply.sh"; then
+        mkdir -p "$(dirname "$done_mark")"
+        printf '%s\n' "$version" > "$done_mark"
+    else
+        echo "waveos-account-setup: the desktop was not fully set up; trying again at the next login" >&2
+    fi
+fi
+

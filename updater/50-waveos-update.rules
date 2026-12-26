@@ -1,0 +1,15 @@
+// Lets someone who is at the computer and may administer it start the update of WaveOS
+// from the dialog that offers it or from Settings' Software Update, ask there for a check,
+// and put the update off to a time ("Update Tonight") or take that back, without being
+// asked for a password by a prompt that names a system service. Only those services,
+// only to start them, and a time only as a number.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units"
+            && (action.lookup("unit") == "waveos-update.service"
+                || action.lookup("unit") == "waveos-update-check.service"
+                || /^waveos-update-schedule@([0-9]+|cancel)\.service$/.test(action.lookup("unit")))
+            && action.lookup("verb") == "start"
+            && subject.local && subject.active && subject.isInGroup("sudo")) {
+        return polkit.Result.YES;
+    }
+});

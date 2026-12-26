@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Sorts what changed between two commits by how much harm a mistake in it could do.
+
+    python scripts/risk                      since the last release (its tag) up to HEAD
+    python scripts/risk <from>..<to>         between two commits
+    python scripts/risk --worktree           since the last release, with what is not committed
+    python scripts/risk --reviewed <file>    the same, with the review of the high ones
+
+high    login, updates, installing, the system's own set-up, window manager, whatever runs as
+        root, and code that writes or deletes a person's files or handles passwords. Needs a
+        second agent's review and a summary in plain English for the user, before a release.
+middle  what an app does, in other code: read the difference, and try what it changes.
+low     colours, spacing, words, pictures, documents: the automatic checks are enough.
+
+A review is a text file that says, on a line each,
+
+    Reviewed: <the commit it was read up to>
+    ## Summary
+    <what changed and what could go wrong, for the user, in plain English>
+
+It holds while nothing high has changed since that commit. scripts/release.sh asks this
+before every release. Exits 0 when nothing stands in the way, 3 when high changes have no
+review that holds, 2 when it could not tell.
+"""
+import argparse
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# High by where it is: the first that matches says why.
+HIGH_PATHS = [
+    (r"^login/", "the login and lock screen"),
+    (r"^updater/", "updates"),
+    (r"^(installer|iso)/", "installing WaveOS"),
+    (r"^system/", "the system's own set-up"),
+    (r"^windows/", "the window manager"),
+    (r"^widgets/", "Ubuntu's packages, changed for every program that uses them"),
+    (r"^passwords/(src|CMakeLists)", "passwords"),
+    (r"^diskutility/src/", "erases and partitions disks"),
+    (r"^screens/", "reads keyboards and pointers with rights of its own"),
+    (r"^settings/(lockscreen|privacy|startup)/", "run as root"),
+    (r"^store/src/(?!WindowShadow)", "installs, updates and removes software"),
+    (r"^settings/src/(?!WindowShadow)|^desktop/layout\.js$|^gtk/firefox/user\.js$", "changes an account's settings"),
+    (r"^setup/src/", "sets a new account up"),
+    (r"^shared/(accounts|updates)/", "accounts and updates"),
+    (r"^scripts/(release[\w-]*|build-patched|deb-build|install-patched|wait-dpkg|cmake-fresh)\.sh$",
+     "makes or installs releases"),
+    (r"^scripts/(risk|boot-crashes\.py)$", "decides whether a release may go out"),
+    (r"(^|/)(install|apply)(-[\w-]+)?\.sh$", "installs, or changes an account's settings"),
+    (r"\.(rules|policy|service|timer|path|socket)$", "what may run, and as whom"),
+]
+# High by what the functions that were changed do.
+HIGH_CODE = [
+    (r"\bpkexec\b|\bsudo\b|\bsetuid\b|\bsetgid\b|\bKAuth\b|PolicyKit|polkit", "asks for root's rights"),
+    (r"\bQFile::(remove|rename|copy|moveToTrash)|\.(remove|rename|moveToTrash|removeRecursively|rmdir)\(\)"
+     r"|\bQDir\(\)?.*\.(remove|rename|rmdir)|removeRecursively|\bQSaveFile\b|QIODevice::(WriteOnly|ReadWrite|Append|Truncate)"
+     r"|QFile::(WriteOnly|ReadWrite|Append)|\bKIO::(del|trash|move|copy|link|rename|emptyTrash|file_delete|storedPut|put)\b"
+     r"|\b(unlink|truncate|rename)\(|\brm -|\bshutil\.|\bos\.(remove|unlink|replace|rename)|\.write_(text|bytes)\("
+     r"|std::filesystem::(remove|rename|copy)|\b(DELETE FROM|INSERT (OR \w+ )?INTO|DROP TABLE|UPDATE \w+ SET)\b"
+     r"|\bmkfs|e_cal_client_(remove|modify)|e_book_client_(remove|modify)", "writes or deletes files"),
+    (r"(?i)password|passphrase|secret_|org\.freedesktop\.secrets", "handles passwords"),
+    (r"\b(apt|apt-get|dpkg|snap|flatpak|pkcon|fwupdmgr)\b[^\n]*\b(install|remove|purge|refresh|update|upgrade)\b|\bdpkg(_install\b|\s+-)|PackageKit|snapd",
+     "installs, updates or removes software"),
+    (r"\bkwriteconfig\d?\b|\b(gsettings|xdg-settings|xdg-mime)\s+(set|default)\b|\bdconf\s+(write|load|reset)\b|\bbusctl\b.*\bset-property\b",
+     "changes an account's settings"),
+    (r"\b(useradd|usermod|userdel|groupadd|chpasswd|chown|visudo)\b|\bsystemctl\b[^\n]*\b(enable|disable|mask|unmask)\b", "changes accounts or what runs"),
+]
+# In QML, a changed line that calls something with one of these names.
+HIGH_QML = r"(?i)\b\w*(remove|delete|erase|trash|overwrite|unlink|rename|replaceFile|savePassword|setPassword|unlock)\w*\s*\("
+
+PICTURES = {".png", ".jpg", ".jpeg", ".svg", ".webp", ".gif", ".ico", ".md", ".ttf", ".otf", ".mp4", ".mov"}
+CODE = {".cpp", ".h", ".c", ".hpp", ".py", ".sh", ".js", ".ps1", ".patch", ".txt", ".cmake", ".conf", ""}
+# QML properties that are only how something looks or what it says.
+LOOKS = (r"(?:color|\w*[cC]olor|width|height|\w+(?:Width|Height|Size|Radius|Spacing|Margin|Padding|Gap|Inset|Top|Left|Right|Bottom|Font|Weight)"
+         r"|spacing|radius|padding|opacity|x|y|z|scale|text|title|label|placeholderText|toolTip"
+         r"|font(?:\.\w+)?|border\.\w+|anchors\.(?:\w*[mM]argins?|\w+Offset|horizontalCenterOffset|verticalCenterOffset)"
+         r"|Layout\.\w+|letterSpacing|lineHeight|implicitWidth|implicitHeight|horizontalAlignment|verticalAlignment)")
+PROPERTY = re.compile(rf"^\s*(?:(?:readonly\s+)?property\s+[\w<>.]+\s+)?{LOOKS}\s*:\s*(.*)$")
+ANY_VALUE = re.compile(r"^\s*(?:readonly\s+)?property\s+(?:real|int|color|string|font|double)\s+\w+\s*:\s*(.*)$")
+NOTHING = re.compile(r"^\s*(//.*|/\*.*|\*.*|[{}\[\]();,\s]*)$")
+# A value may work something out, but not do anything: these calls only work things out.
+HARMLESS_CALL = re.compile(r"\b(Math\.\w+|Qt\.(rgba|hsla|darker|lighter|tint|alpha|size|point|font)|qsTr|Tokens\.[\w.]+|Look\.[\w.]+)\s*\(")
+ENTRY_WORDS = re.compile(r"^(Name|GenericName|Comment|Keywords)(\[\w+\])?=")
+
+
+def git(*arguments):
+    answer = subprocess.run(["git", "-C", str(ROOT), "-c", "core.quotepath=off", *arguments],
+                            capture_output=True)
+    if answer.returncode:
+        raise SystemExit2(answer.stderr.decode("utf-8", "replace").strip() or "git failed")
+    return answer.stdout.decode("utf-8", "replace")
+
+
+class SystemExit2(Exception):
+    pass
+
+
+def last_release():
+    return git("describe", "--tags", "--abbrev=0", "--match", "v*").strip()
+
+
+class Changes:
+    """What changed in each file of a span, asked of git once for all of them."""
+
+    def __init__(self, span):
+        self.lines = self.read(span, "-U0")
+        self.functions = self.read(span, "-W")
+        self.names = {n for n in git("diff", "--no-renames", "--name-only", "-z", *span).split("\0") if n}
+        if len(span) == 1:
+            # With the working tree, files not added to git yet are changes as well: all of
+            # each is new.
+            for name in git("ls-files", "-o", "--exclude-standard", "-z").split("\0"):
+                if name:
+                    text = (ROOT / name).read_text(encoding="utf-8", errors="replace")
+                    self.names.add(name)
+                    self.lines[name] = self.functions[name] = text.splitlines()
+
+    @staticmethod
+    def read(span, option):
+        """By file, the lines taken out and put in; with -W, the functions they are in too."""
+        found, lines, heading = {}, [], False
+        for line in git("diff", "--no-renames", "--no-color", "--no-ext-diff", option, *span).split("\n"):
+            if line.startswith("diff --git "):
+                lines, heading = [], True
+            elif heading and line.startswith(("--- a/", "+++ b/")):
+                found[line[6:].rstrip("\t")] = lines
+            elif line.startswith("@@"):
+                heading = False
+            elif not heading:
+                lines.append(line[1:].rstrip("\r"))
+        return found
+
+
+def only_looks(line):
+    if NOTHING.match(line):
+        return True
+    found = PROPERTY.match(line) or ANY_VALUE.match(line)
+    if not found:
+        return False
+    value = re.sub(r'"(?:[^"\\]|\\.)*"', '""', found.group(1))
+    value = HARMLESS_CALL.sub("(", value)
+    return not re.search(r"\w\s*\(|[;{=]>?\s*[^=]*[;{]|function|=>", value)
+
+
+def risk_of(changes, path):
+    """("high" | "middle" | "low", why)"""
+    suffix = Path(path).suffix.lower()
+    if suffix == ".md":
+        return "low", "a document"
+    for pattern, why in HIGH_PATHS:
+        if re.search(pattern, path):
+            return "high", why
+    if suffix in PICTURES:
+        return "low", "a picture or a font"
+    if path in ("VERSION", ".gitignore", ".gitattributes"):
+        return "low", "the repository's own"
+    if suffix == ".qml":
+        lines = changes.lines.get(path, [])
+        doing = [line for line in lines if not only_looks(line)]
+        if not doing:
+            return "low", "only how it looks or what it says"
+        # What it calls, not what is written in a comment.
+        if any(re.search(HIGH_QML, re.sub(r"//.*", "", line)) for line in doing):
+            return "high", "calls what deletes, renames or unlocks something"
+        return "middle", "what an app does"
+    if suffix == ".desktop":
+        lines = changes.lines.get(path, [])
+        if all(ENTRY_WORDS.match(line) or not line.strip() for line in lines):
+            return "low", "what an app is called"
+        return "middle", "how an app is started"
+    if path.startswith("tests/") or "/tests/" in path:
+        return "middle", "a test"
+    if suffix in CODE:
+        around = "\n".join(changes.functions.get(path, []))
+        reasons = [why for pattern, why in HIGH_CODE if re.search(pattern, around)]
+        if reasons:
+            return "high", ", ".join(reasons)
+    return "middle", "what an app does"
+
+
+def sort_changes(span):
+    changes = Changes(span)
+    return sorted((name, *risk_of(changes, name)) for name in changes.names)
+
+
+def review_problem(file, end, high):
+    """Why a review does not stand for these changes, or None when it does."""
+    path = Path(file)
+    if not path.is_file():
+        return f"there is no review at {file}"
+    text = path.read_text(encoding="utf-8", errors="replace")
+    named = re.search(r"^\s*Reviewed:\s*([0-9a-f]{7,40})\b", text, re.M | re.I)
+    if not named:
+        return 'the review does not say which commit it was read up to ("Reviewed: <commit>")'
+    summary = re.search(r"^#+\s*Summary\s*$(.*?)(?=^#|\Z)", text, re.M | re.S | re.I)
+    if not summary or len(summary.group(1).split()) < 10:
+        return 'the review has no "## Summary" for the user'
+    commit = named.group(1)
+    try:
+        git("merge-base", "--is-ancestor", commit, end)
+        since = [name for name, level, _ in sort_changes((commit, end)) if level == "high"]
+    except SystemExit2:
+        return f"the review is of {commit}, which is not among these commits"
+    since = [name for name in since if name in high]
+    if since:
+        return f"changed since the review ({commit}): " + ", ".join(since)
+    return None
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Sorts what changed by risk.")
+    parser.add_argument("range", nargs="?", help="<from>..<to>; the last release up to HEAD without it")
+    parser.add_argument("--worktree", action="store_true", help="with what is not committed yet")
+    parser.add_argument("--reviewed", metavar="FILE", help="the review of the high-risk changes")
+    options = parser.parse_args()
+
+    start, dots, end = (options.range or "").partition("..")
+    if options.range and (not dots or end.startswith(".")):
+        raise SystemExit2("a range is <from>..<to>")
+    if options.worktree and options.reviewed:
+        raise SystemExit2("a review is of commits, so commit first")
+    start = start or last_release()
+    end = end or "HEAD"
+    span = (start,) if options.worktree else (start, end)
+    for commit in span:
+        git("rev-parse", "--verify", "--quiet", commit + "^{commit}")
+
+    changes = sort_changes(span)
+    print(f"{len(changes)} files changed from {start} to {'the working tree' if options.worktree else end}")
+    for level, heading in (("high", "HIGH: a second agent's review and a summary for the user first"),
+                           ("middle", "MIDDLE: read the difference, and try what it changes"),
+                           ("low", "LOW: the automatic checks are enough")):
+        rows = [(name, why) for name, its, why in changes if its == level]
+        if not rows:
+            continue
+        print(f"\n{heading} ({len(rows)})")
+        if level == "high":
+            print("\n".join(f"  {name}: {why}" for name, why in rows))
+            continue
+        folders = {}
+        for name, _ in rows:
+            folder, _, rest = name.partition("/")
+            folders.setdefault(folder, []).append(rest or folder)
+        for folder, files in sorted(folders.items()):
+            print(f"  {folder} {len(files)}" + (": " + ", ".join(files) if level == "middle" else ""))
+
+    high = {name for name, level, _ in changes if level == "high"}
+    if not high:
+        print("\nnothing here needs a review")
+        return 0
+    if not options.reviewed:
+        print("\nnot reviewed: give the review's file with --reviewed")
+        return 3
+    problem = review_problem(options.reviewed, end, high)
+    if problem:
+        print(f"\nnot reviewed: {problem}")
+        return 3
+    print(f"\nreviewed: {options.reviewed}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        sys.exit(main())
+    except SystemExit2 as problem:
+        print(f"risk: {problem}", file=sys.stderr)
+        sys.exit(2)

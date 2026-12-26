@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""Leaves a copy of this account's desktop wallpaper where the login screen can read it.
+
+The login screen runs as its own user and cannot look inside a home directory, so it
+cannot ask Plasma which wallpaper an account chose. Each session answers ahead of time:
+this runs at login and whenever Plasma's desktop settings change, and copies the current
+wallpaper to /var/lib/waveos-login/wallpapers/<login name>.<random>.wallpaper.
+
+The directory is shared (sticky, 1777) so every account can leave a file in it. Each copy
+has a fresh, unguessable name, so no account can pre-create or replace another's file,
+and the reader trusts only regular files owned by the account in the name, world-readable
+and not group- or world-writable. Each run removes this account's own older copies.
+"""
+
+import configparser
+import os
+import pwd
+import re
+import secrets
+import shutil
+import stat
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+# Also named in login/status/UserWallpapers.cpp and in this directory's tmpfiles entry.
+PUBLISHED = Path("/var/lib/waveos-login/wallpapers")
+# A link in the account's own home to the newest copy, for the session splash
+# (system/session-splash/Splash.qml), which runs as the account and so can read it.
+SPLASH_LINK = Path.home() / ".local" / "state" / "waveos" / "published-wallpaper"
+WALLPAPER_SUFFIX = ".wallpaper"
+PARTIAL_SUFFIX = ".wallpaper.partial"
+TOKEN_LENGTH = 32
+SETTINGS = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+DESKTOP_SETTINGS = SETTINGS / "plasma-org.kde.plasma.desktop-appletsrc"
+# Which of the two appearances the account is in is written here, as the name of a theme.
+APPEARANCE_SETTINGS = SETTINGS / "kdeglobals"
+APPEARANCE_KEY = re.compile(r"^LookAndFeelPackage(\[\$\w+\])?=(.*)$", re.MULTILINE)
+DARK_MARK = "dark"
+PICTURES = {".png", ".jpg", ".jpeg", ".webp", ".avif", ".jxl"}
+# [Containments][7][Wallpaper][org.kde.image][General]
+IMAGE_WALLPAPER = re.compile(r"^Containments\]\[(\d+)\]\[Wallpaper\]\[org\.kde\.image\]\[General$")
+
+
+def chosen_wallpaper():
+    """What the first screen's desktop is set to show: a picture or a wallpaper package."""
+    settings = configparser.RawConfigParser(strict=False, interpolation=None)
+    settings.optionxform = str
+    settings.read(DESKTOP_SETTINGS, encoding="utf-8")
+
+    choices = []
+    for section in settings.sections():
+        found = IMAGE_WALLPAPER.match(section)
+        if not found or not settings.has_option(section, "Image"):
+            continue
+        desktop = "Containments][" + found.group(1)
+        screen = settings.getint(desktop, "lastScreen", fallback=0) if settings.has_section(desktop) else 0
+        choices.append((screen, settings.get(section, "Image")))
+    if not choices:
+        return None
+
+    location = min(choices)[1]
+    return Path(unquote(urlparse(location).path)) if location.startswith("file:") else Path(location)
+
+
+def in_dark_appearance():
+    try:
+        theme = APPEARANCE_KEY.search(APPEARANCE_SETTINGS.read_text(encoding="utf-8"))
+    except OSError:
+        return False
+    return bool(theme) and DARK_MARK in theme.group(2).lower()
+
+
+def picture_in(package):
+    """The largest picture a wallpaper package holds, which is its highest resolution.
+
+    A package can hold a second set for the dark appearance; the desktop shows those
+    while the account is in it, so those are the ones to publish then.
+    """
+    folders = ["images_dark", "images"] if in_dark_appearance() else ["images"]
+    for folder in folders:
+        pictures = [p for p in (package / "contents" / folder).glob("*") if p.suffix.lower() in PICTURES]
+        if pictures:
+            return max(pictures, key=lambda p: p.stat().st_size)
+    return None
+
+
+def is_token(text):
+    return len(text) == TOKEN_LENGTH and all(ch in "0123456789abcdef" for ch in text)
+
+
+def own_regular(directory, name, uid):
+    """The stat of a regular file this account owns, without following a symlink."""
+    try:
+        info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+    except OSError:
+        return None
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != uid:
+        return None
+    return info
+
+
+def is_own_published(rest):
+    for suffix in (WALLPAPER_SUFFIX, PARTIAL_SUFFIX):
+        if rest.endswith(suffix):
+            return is_token(rest[: -len(suffix)])
+    return False
+
+
+def clean_own(directory, login, uid, keep):
+    """Removes this account's older pictures and half-written copies.
+
+    Only regular files this account owns are removed: the directory is shared and sticky,
+    so another account may have put a symlink or a file of its own under this name.
+    """
+    prefix = login + "."
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return
+    for name in names:
+        if name == keep:
+            continue
+        if name == login:
+            # What earlier versions published, under the bare login name.
+            pass
+        elif name.startswith(prefix) and is_own_published(name[len(prefix):]):
+            pass
+        else:
+            continue
+        if own_regular(directory, name, uid) is None:
+            continue
+        try:
+            os.unlink(name, dir_fd=directory)
+        except OSError:
+            pass
+
+
+def point_splash(target):
+    """Points the session splash at the copy just published, with a fresh link of its own."""
+    try:
+        SPLASH_LINK.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    except OSError:
+        return
+    for _ in range(8):
+        temporary = SPLASH_LINK.with_name(f"{SPLASH_LINK.name}.{secrets.token_hex(8)}")
+        try:
+            os.symlink(PUBLISHED / target, temporary)
+        except FileExistsError:
+            continue
+        except OSError:
+            return
+        try:
+            os.replace(temporary, SPLASH_LINK)
+        except OSError:
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
+        return
+
+
+def publish(picture):
+    # This account's own name and no other: the environment's name can be set to anyone's,
+    # which would let another account put a picture where this one's login screen reads.
+    login = pwd.getpwuid(os.getuid()).pw_name
+    uid = os.getuid()
+    try:
+        directory = os.open(PUBLISHED, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    except OSError:
+        return
+
+    partial = None
+    try:
+        try:
+            source = open(picture, "rb")
+        except OSError:
+            return
+        try:
+            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                return
+
+            # Written to a fresh, unguessable name beside the target and linked into place,
+            # so a reader never sees half a file. O_EXCL and O_NOFOLLOW make the new file
+            # this account's whatever is in the directory.
+            fd = -1
+            for _ in range(8):
+                candidate = f"{login}.{secrets.token_hex(TOKEN_LENGTH // 2)}.wallpaper.partial"
+                try:
+                    fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=directory)
+                except FileExistsError:
+                    continue
+                partial = candidate
+                break
+            if fd < 0:
+                return
+            try:
+                with os.fdopen(fd, "wb") as out:
+                    fd = -1
+                    shutil.copyfileobj(source, out)
+                    out.flush()
+                    os.fchmod(out.fileno(), 0o644)
+            except OSError:
+                return
+            finally:
+                if fd >= 0:
+                    os.close(fd)
+
+            target = None
+            for _ in range(8):
+                candidate = f"{login}.{secrets.token_hex(TOKEN_LENGTH // 2)}.wallpaper"
+                try:
+                    # link() never replaces anything: a name that exists, though it cannot
+                    # be guessed ahead of time, makes it fail and another token is tried.
+                    os.link(partial, candidate, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
+                except FileExistsError:
+                    continue
+                except OSError:
+                    return
+                target = candidate
+                break
+            if target is None:
+                return
+        finally:
+            source.close()
+
+        point_splash(target)
+        clean_own(directory, login, uid, keep=target)
+    finally:
+        if partial is not None:
+            try:
+                os.unlink(partial, dir_fd=directory)
+            except OSError:
+                pass
+        os.close(directory)
+
+
+def main():
+    wallpaper = chosen_wallpaper()
+    if wallpaper and wallpaper.is_dir():
+        wallpaper = picture_in(wallpaper)
+    if not wallpaper or not wallpaper.is_file():
+        # Nothing to show for this account; the login screen keeps its own wallpaper.
+        return 0
+    publish(wallpaper)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

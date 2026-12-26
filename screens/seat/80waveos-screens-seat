@@ -1,0 +1,2 @@
+// WaveOS: build the second screen's KWin plugin again after KWin is updated.
+DPkg::Post-Invoke { "if [ -x /usr/libexec/waveos-screens-rebuild-seat ]; then /usr/libexec/waveos-screens-rebuild-seat || true; fi"; };

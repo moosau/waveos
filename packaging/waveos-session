@@ -1,0 +1,28 @@
+#!/bin/sh
+# WaveOS Wayland session: KWin hosts the WaveOS Shell as the desktop shell.
+# Installed to /usr/local/bin/waveos-session and referenced by
+# /usr/share/wayland-sessions/waveos.desktop.
+
+export XDG_CURRENT_DESKTOP=WaveOS
+export XDG_SESSION_DESKTOP=waveos
+export XDG_SESSION_TYPE=wayland
+export QT_QPA_PLATFORM=wayland
+export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export MOZ_ENABLE_WAYLAND=1
+export GDK_BACKEND=wayland,x11
+# KWin's per-client Wayland permission checks stay on. The shells declare the
+# interfaces they need in their .desktop entries (X-KDE-Wayland-Interfaces):
+# waveos-shell.desktop for the WaveOS shell, org.waveos.FallbackShell.desktop
+# for the fallback shell.
+
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && [ -n "$XDG_RUNTIME_DIR" ]; then
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+fi
+
+# Audio services for the Control Center volume slider.
+systemctl --user start wireplumber.service pipewire.service pipewire-pulse.service >/dev/null 2>&1 || true
+
+if command -v waveos-shell >/dev/null 2>&1; then
+    exec kwin_wayland --xwayland --exit-with-session=/usr/local/bin/waveos-session-apps
+fi
+exec kwin_wayland --xwayland --exit-with-session=/usr/local/bin/waveos-fallback-shell

@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Category": "Window Management",
+        "Description": "Overview and App Windows: every window spread out under a bar of desktops, or only the front app's",
+        "EnabledByDefault": false,
+        "Id": "waveos_overview",
+        "License": "GPL-2.0+",
+        "Name": "WaveOS Overview"
+    },
+    "X-KDE-Ordering": 60,
+    "X-KWin-Border-Activate": true,
+    "X-Plasma-API": "declarativescript"
+}

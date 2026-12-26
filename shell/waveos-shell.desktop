@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=WaveOS Shell
+Comment=The menu bar, wallpaper, screen saver, Search and update dialog of WaveOS
+Exec=/usr/bin/waveos-shell
+NoDisplay=true
+# What the window manager lets this program see: the windows that are open, for the name
+# and the menus of the app in use, and a stream of the screen, for screen recording.
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management,zkde_screencast_unstable_v1
+# And what it lets it ask for on the session bus: pictures of the screen and its windows,
+# for screenshots (Screenshot.cpp).
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

@@ -1,0 +1,10 @@
+[Unit]
+Description=Update WaveOS to the latest release
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/waveos-update
+# Building is most of an hour.
+TimeoutStartSec=3h

@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Description": "Tells the menu bar which app is in front",
+        "Icon": "preferences-system-windows",
+        "Id": "waveos-front-window",
+        "License": "GPL-2.0+",
+        "Name": "Front Window"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

@@ -1,0 +1,65 @@
+# Installed as /etc/xdg/kwinrc. Windows keep the WaveOS frame whichever global theme is
+# applied; both of them ask for Breeze's.
+[org.kde.kdecoration2][$i]
+library=org.waveos.decoration
+theme=WaveOS
+# The WaveOS frame always has its three buttons at the left. These two are for apps that
+# draw their own title bar (GTK ones), which are told where buttons go from here.
+ButtonsOnLeft=XIA
+ButtonsOnRight=
+
+# The shell's panels are glass (shell/qml/Glass.qml): the window manager blurs what is
+# behind them and makes its colours stronger. Both effects have to be on for that.
+# Glass is WaveOS's own effect (windows/glass): KWin's blur, bent at the glass's rounded
+# edge and lit along its rim, as WaveOS's Liquid Wave is. It takes the place of KWin's
+# blur, which has to be off with it (both answer apps' requests for blur), and reads the
+# blur's settings below.
+[Plugins]
+blurEnabled=false
+waveos_glassEnabled=true
+contrastEnabled=true
+
+# How much is blurred, from 1 to 15: enough that text behind a panel cannot be read, not
+# so much that shapes behind it are lost. 6 is the mildest step that blurs at an eighth
+# of the screen's size (about 20 pixels of spread); from 10 up it is a sixteenth, which
+# leaves only washes of colour. One figure for the shell's panels and the Dock alike.
+# No grain is laid over it; glass is clean.
+[Effect-blur]
+BlurStrength=6
+NoiseStrength=0
+
+# How windows move. The times are in milliseconds, at the usual speed of animations
+# (AnimationDurationFactor=1 in kdeglobals, which is what it is when nothing sets it).
+# A second [Plugins] group: its keys are read together with the ones above.
+#
+# A window goes to the Dock down a funnel, as WaveOS does ("genie"), in place of
+# KWin's own squash.
+[Plugins]
+magiclampEnabled=true
+squashEnabled=false
+# A menu is there at once, as in WaveOS; the shell's own menus fade away by themselves.
+fadingpopupsEnabled=false
+
+# Counted in screen recordings: 25 frames of sixty a second (417) in one, 14 of thirty
+# (467) in another, three windows in each. KWin runs it at an even speed and has no
+# setting for that.
+[Effect-magiclamp]
+AnimationDuration=430
+
+# A window, or a dialog, arrives growing from nine tenths of its size while it fades in,
+# and leaves fading out at once while it shrinks a little, timed off screen recordings:
+# 420 ms in and 220 ms out, both on a curve that does most of the change at the start.
+# KWin's own "scale" cannot: it has one time for both ways and leaves slowly, at the end.
+# The WaveOS effect is installed by windows/install.sh; only one such effect can be on.
+[Plugins]
+scaleEnabled=false
+waveos_windowopenEnabled=true
+# Overview and App Windows are WaveOS's own (windows/overview), on ⌃↑ and ⌃↓.
+waveos_overviewEnabled=true
+
+# Switching between windows with the keyboard shows a row of large icons, and does not
+# pick windows out on the desktop behind it while it is up. The layout is one of KWin's
+# add-ons; where it is not installed KWin shows its usual one.
+[TabBox]
+LayoutName=big_icons
+HighlightWindows=false

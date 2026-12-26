@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Console
+GenericName=Log Viewer
+Comment=Read the system's messages and crash reports
+Exec=waveos-console
+Icon=org.waveos.Console
+Categories=System;Monitor;Qt;
+Keywords=log;logs;journal;messages;crash;report;errors;
+StartupWMClass=waveos-console

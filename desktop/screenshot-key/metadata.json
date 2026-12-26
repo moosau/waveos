@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Description": "Takes screenshots and opens the screenshot toolbar when their keys are pressed",
+        "Icon": "preferences-system-windows",
+        "Id": "waveos-screenshot-key",
+        "License": "GPL-2.0+",
+        "Name": "Screenshot Key"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

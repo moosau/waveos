@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Reminders
+GenericName=To-do List
+Comment=Keep lists of things to do, with dates, flags and priorities
+Exec=waveos-reminders
+Icon=org.waveos.Reminders
+Categories=Office;ProjectManagement;Qt;
+Keywords=reminders;to-do;todo;tasks;lists;checklist;
+StartupWMClass=waveos-reminders

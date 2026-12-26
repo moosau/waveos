@@ -1,0 +1,169 @@
+/* GTK 3 apps that draw their own title bar get the WaveOS window buttons: three round
+   buttons, each with a ring of a deeper shade of its colour, grey in a window that is not
+   in use, with their sign shown under the pointer (GTK 3 has nothing that holds the three
+   together, so each shows its own sign and not all three at once).
+   The sizes and colours are the ones in shared/window/look.h. Below those, the controls
+   inside the window take the shapes WaveOS gives them. Installed by apply.sh as
+   ~/.config/gtk-3.0/waveos.css, after the desktop's own lines, which it overrides. */
+
+/* The corners of a window, the same as the frame every other window has
+   (cornerRadius in shared/window/look.h). GTK 3 rounds only the top of a window. */
+decoration,
+window.csd,
+.titlebar:not(headerbar),
+headerbar.titlebar {
+    border-top-left-radius: 16px;
+    border-top-right-radius: 16px;
+}
+.maximized decoration,
+.maximized headerbar.titlebar,
+.fullscreen decoration,
+.tiled decoration {
+    border-radius: 0;
+}
+
+headerbar button.titlebutton,
+.titlebar button.titlebutton {
+    min-width: 14px;
+    min-height: 14px;
+    padding: 0;
+    margin: 0 4px 0 5px;
+    border: none;
+    border-radius: 100px;
+    background-image: none;
+    background-color: alpha(currentColor, 0.15);
+    box-shadow: inset 0 0 0 0.5px alpha(currentColor, 0.05);
+    -gtk-icon-shadow: none;
+}
+/* The icon set's sign is kept out of sight; under the pointer the button shows WaveOS's own
+   (buttons/, the ones every other window has) as its background. GTK 3 gives the
+   picture 16 px; the margin takes the button back to 14. */
+headerbar button.titlebutton,
+.titlebar button.titlebutton {
+    color: transparent;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 14px 14px;
+}
+headerbar button.titlebutton image,
+.titlebar button.titlebutton image {
+    margin: -1px;
+}
+headerbar button.titlebutton.close:hover,
+.titlebar button.titlebutton.close:hover { background-image: url("waveos-buttons/close.svg"); }
+headerbar button.titlebutton.minimize:hover,
+.titlebar button.titlebutton.minimize:hover { background-image: url("waveos-buttons/minimize.svg"); }
+headerbar button.titlebutton.maximize:hover,
+.titlebar button.titlebutton.maximize:hover { background-image: url("waveos-buttons/zoom.svg"); }
+
+headerbar button.titlebutton.close:not(:backdrop),
+.titlebar button.titlebutton.close:not(:backdrop),
+headerbar button.titlebutton.close:hover,
+.titlebar button.titlebutton.close:hover {
+    background-color: #ff5c60;
+    box-shadow: inset 0 0 0 0.5px #fc1827;
+}
+headerbar button.titlebutton.minimize:not(:backdrop),
+.titlebar button.titlebutton.minimize:not(:backdrop),
+headerbar button.titlebutton.minimize:hover,
+.titlebar button.titlebutton.minimize:hover {
+    background-color: #fac800;
+    box-shadow: inset 0 0 0 0.5px #f9b700;
+}
+headerbar button.titlebutton.maximize:not(:backdrop),
+.titlebar button.titlebutton.maximize:not(:backdrop),
+headerbar button.titlebutton.maximize:hover,
+.titlebar button.titlebutton.maximize:hover {
+    background-color: #35c759;
+    box-shadow: inset 0 0 0 0.5px #00b615;
+}
+
+/* The controls of GTK 3 apps, to the shapes WaveOS gives them (the same numbers as
+   waveos.css has for GTK 4). Only shapes and sizes are set here; the colours stay those the
+   desktop hands the theme. */
+
+/* Buttons and pop-up buttons: 6 px corners. */
+button:not(.titlebutton),
+combobox button {
+    border-radius: 6px;
+}
+
+/* Text fields: 6 px corners, and round the one the keyboard is in a ring of the accent
+   colour at half strength, 3 px wide, that fades in over 200 ms. */
+entry,
+spinbutton {
+    border-radius: 6px;
+    transition: box-shadow 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+entry:focus,
+spinbutton:focus {
+    box-shadow: 0 0 0 3px alpha(@theme_selected_bg_color, 0.5);
+}
+
+/* Checkboxes: 4.5 px corners. */
+check {
+    border-radius: 4.5px;
+}
+
+/* Sliders and progress bars: a 6 px track with round ends. */
+scale trough,
+scale highlight,
+progressbar trough,
+progressbar progress {
+    min-height: 6px;
+    border-radius: 999px;
+}
+scale.vertical trough,
+scale.vertical highlight {
+    min-width: 6px;
+}
+
+/* Scroll bars: a thin grey bar with round ends, wider under the pointer. */
+scrollbar slider {
+    min-width: 7px;
+    min-height: 7px;
+    border-radius: 999px;
+    background-color: alpha(currentColor, 0.36);
+}
+scrollbar slider:hover,
+scrollbar slider:active {
+    min-width: 11px;
+    min-height: 11px;
+    background-color: alpha(currentColor, 0.52);
+}
+
+/* Menus: 13 px corners; items 24 px tall whose highlight is a bar of the accent colour
+   with 8 px corners, 5 px in from the edge of the menu; text 16 px from that edge;
+   separators from where the text starts to where it ends, in an 11 px gap. */
+menu,
+.menu,
+.context-menu {
+    padding: 5px;
+    border-radius: 13px;
+}
+.csd.popup decoration {
+    border-radius: 13px;
+}
+menu menuitem {
+    min-height: 24px;
+    padding: 0 11px;
+    border-radius: 8px;
+}
+menu menuitem:hover {
+    background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color;
+}
+menu separator {
+    min-height: 1px;
+    margin: 5px 11px;
+    background-color: alpha(currentColor, 0.12);
+}
+
+/* Tooltips: a small card. */
+tooltip,
+tooltip.background {
+    border-radius: 6px;
+}
+tooltip decoration {
+    border-radius: 6px;
+}

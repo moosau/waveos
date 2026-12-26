@@ -1,0 +1,41 @@
+#!/bin/sh
+# Turns Location Services on or off for the whole computer, as Settings > Privacy &
+# Security does: off, every source geoclue finds a location from is switched off in a
+# settings file of its own, which on takes away again; geoclue is restarted to read it.
+# Run as root (Settings runs it through pkexec, which asks for an administrator).
+#   waveos-location on|off
+set -eu
+off=/etc/geoclue/conf.d/90-waveos-location-off.conf
+
+case "${1:-}" in
+on)
+    rm -f "$off"
+    ;;
+off)
+    install -d /etc/geoclue/conf.d
+    cat > "$off" <<'OFF'
+# Location Services is off (Settings > Privacy & Security); written by waveos-location.
+[network-nmea]
+enable=false
+[3g]
+enable=false
+[cdma]
+enable=false
+[modem-gps]
+enable=false
+[wifi]
+enable=false
+[compass]
+enable=false
+[static-source]
+enable=false
+OFF
+    chmod 644 "$off"
+    ;;
+*)
+    echo "usage: waveos-location on|off" >&2
+    exit 2
+    ;;
+esac
+
+systemctl try-restart geoclue.service 2>/dev/null || true

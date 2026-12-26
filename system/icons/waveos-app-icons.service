@@ -1,0 +1,10 @@
+[Unit]
+Description=Give every app its WaveOS icon
+# Installing one app touches its directory several times over.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# Let the installing finish, and do the icons once for all of it.
+ExecStartPre=/usr/bin/sleep 5
+ExecStart=/usr/libexec/waveos-app-icons

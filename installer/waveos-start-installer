@@ -1,0 +1,27 @@
+#!/bin/sh
+# What a session on WaveOS's disc does first (waveos-live.desktop): sees to it that an install
+# is not disturbed, and starts the installer. Does nothing on an installed system.
+grep -q boot=casper /proc/cmdline || exit 0
+
+# The screen does not lock: the disc's account has no password to unlock it with.
+kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false
+kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnResume false
+qdbus6 org.kde.screensaver /ScreenSaver org.kde.screensaver.configure
+# Nor does it dim or go dark, nor the computer sleep, which would stop an install half way.
+for power in AC Battery LowBattery; do
+    kwriteconfig6 --file powerdevilrc --group "$power" --group Display --key DimDisplayWhenIdle false
+    kwriteconfig6 --file powerdevilrc --group "$power" --group Display --key TurnOffDisplayWhenIdle false
+    kwriteconfig6 --file powerdevilrc --group "$power" --group SuspendAndShutdown --key AutoSuspendAction 0
+done
+qdbus6 org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement org.kde.Solid.PowerManagement.reparseConfiguration
+qdbus6 org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement org.kde.Solid.PowerManagement.refreshStatus
+
+# The installer, as its entry on the desktop starts it, once the desktop is there to put it
+# over.
+tries=0
+until pgrep -x waveos-shell > /dev/null || [ "$tries" -ge 30 ]; do
+    tries=$((tries + 1))
+    sleep 1
+done
+sleep 2
+exec gio launch /usr/share/applications/waveos-installer.desktop

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+GenericName=System Settings
+Comment=Change how WaveOS looks and behaves
+Exec=waveos-settings
+Icon=waveos-settings
+Categories=Settings;System;
+StartupWMClass=waveos-settings

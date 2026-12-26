@@ -1,0 +1,8 @@
+
+/* Browser's window alone (added by apply.sh to the rules Firefox reads, which as a snap has
+   its own): its shadow follows corners of 26 all round, as the window does with
+   ui.titlebarRadius (user.js). */
+decoration,
+window.csd {
+    border-radius: 26px;
+}

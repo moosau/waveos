@@ -1,0 +1,494 @@
+/* GTK 4 apps (the libadwaita ones) draw their own title bar and
+   sidebar. This makes those the WaveOS ones: three round buttons, and a sidebar with soft
+   rounded rows and accent-coloured icons, to WaveOS's design kit; and, below those,
+   the controls inside the window (buttons, fields, switches, sliders, menus and the
+   rest) to WaveOS's sizes and shapes. Colours come from the system colour
+   scheme, which Plasma hands to GTK as named colours. Installed by apply.sh as
+   ~/.config/gtk-4.0/waveos.css. */
+
+/* The corners of a window. These apps all have a toolbar (the header bar) and most a
+   sidebar, and WaveOS rounds such a window more than one with a plain title bar: Files's
+   corners are 26 (53 video pixels at 2x), where Terminal's are
+   the 16 of cornerRadius in shared/window/look.h.
+   The shadow and the hairline round it are the ones the frame of every other window has
+   (look.h, checked against the recording): a blur of 40 falling 18 at 40% in the window in
+   use, 28, 16 and 24% in the others, and a line of black 20% (80% in the dark). */
+window.csd,
+window.csd > decoration {
+    border-radius: 26px;
+}
+window.csd {
+    box-shadow: 0 18px 40px alpha(black, 0.40), 0 0 0 1px alpha(black, 0.20);
+}
+window.csd:backdrop {
+    box-shadow: 0 16px 28px alpha(black, 0.24), 0 0 0 1px alpha(black, 0.20);
+}
+@media (prefers-color-scheme: dark) {
+    window.csd {
+        box-shadow: 0 18px 40px alpha(black, 0.40), 0 0 0 1px alpha(black, 0.80);
+    }
+    window.csd:backdrop {
+        box-shadow: 0 16px 28px alpha(black, 0.24), 0 0 0 1px alpha(black, 0.80);
+    }
+}
+window.csd.maximized,
+window.csd.fullscreen,
+window.csd.tiled {
+    border-radius: 0;
+    box-shadow: none;
+}
+
+/* The window buttons: 14 px circles, 9 px apart, each with a ring of a deeper shade of
+   its colour, grey in a window that is not in use (the numbers are those of
+   shared/window/look.h). The circle is the button's picture, not the button, which GTK
+   stretches to the height of the title bar. A header bar is a toolbar, and the buttons of
+   a window with a toolbar stand further in than those of a plain title bar: with the
+   header bar's own 6 px this puts them 19 px from the edge of the window, as
+   Files's are in the recording (18.75 to the first, 26 from the top to their middle). */
+windowcontrols {
+    border-spacing: 9px;
+    margin: 0 5px;
+}
+windowcontrols > button {
+    min-width: 14px;
+    min-height: 14px;
+    padding: 0;
+    margin: 0;
+    background: none;
+    box-shadow: none;
+}
+windowcontrols > button > image {
+    /* The icon set's sign is kept out of sight; under the pointer the button shows WaveOS's
+       own (buttons/, the ones every other window has) as its background. */
+    -gtk-icon-size: 8px;
+    padding: 3px;
+    border-radius: 100px;
+    color: transparent;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 14px 14px;
+}
+windowcontrols > button.close > image { background-color: #ff5c60; box-shadow: inset 0 0 0 0.5px #fc1827; }
+windowcontrols > button.minimize > image { background-color: #fac800; box-shadow: inset 0 0 0 0.5px #f9b700; }
+windowcontrols > button.maximize > image { background-color: #35c759; box-shadow: inset 0 0 0 0.5px #00b615; }
+/* With the pointer over the three of them, on a button or between two, each shows its
+   sign, and they are coloured even in a window that is not in use. */
+windowcontrols:hover > button.close > image { background-image: url("waveos-buttons/close.svg"); }
+windowcontrols:hover > button.minimize > image { background-image: url("waveos-buttons/minimize.svg"); }
+windowcontrols:hover > button.maximize > image { background-image: url("waveos-buttons/zoom.svg"); }
+windowcontrols > button:active > image { filter: brightness(0.8); }
+windowcontrols:not(:hover) > button:backdrop > image {
+    background-color: alpha(currentColor, 0.15);
+    box-shadow: inset 0 0 0 0.5px alpha(currentColor, 0.05);
+}
+
+/* Sidebar rows, as Files's in the recording: 32 px apart, 8 px corners, 10 in from the
+   edge of the sidebar, labels of the regular weight; the chosen row a shade darker than
+   the sidebar (#f0f0f0 on #f6f6f6), not in the accent colour; icons in the accent colour
+   in the window in use and grey in the others, the chosen row's staying in the accent. */
+.navigation-sidebar > row,
+.navigation-sidebar row.sidebar-row {
+    min-height: 32px;
+    border-radius: 8px;
+    margin: 0 10px;
+    padding: 0;
+    font-weight: 400;
+}
+.navigation-sidebar > row:selected,
+.navigation-sidebar row.sidebar-row:selected {
+    background-color: alpha(black, 0.025);
+    color: inherit;
+}
+@media (prefers-color-scheme: dark) {
+    .navigation-sidebar > row:selected,
+    .navigation-sidebar row.sidebar-row:selected {
+        background-color: alpha(white, 0.08);
+    }
+}
+.navigation-sidebar row image {
+    color: @accent_color;
+}
+.navigation-sidebar row:backdrop:not(:selected) image {
+    color: alpha(currentColor, 0.55);
+}
+
+/* Section headings in a sidebar: 11 px, bold, black 30% ("Favorites" is #acacac on the
+   sidebar's #f6f6f6). */
+.navigation-sidebar row.sidebar-section-row label,
+.navigation-sidebar .heading {
+    font-size: 11px;
+    font-weight: 700;
+    opacity: 0.35;
+}
+
+/* Files's sidebar is a pane of glass set in from the window's edge: in the
+   recording 8 px in on every side, with corners of 18 that sit inside the window's 26,
+   #f6f6f6 on the white of the window, and neither a rim nor a shadow that can be seen.
+   libadwaita apps put a split view's sidebar in a node with this
+   class. */
+.sidebar-pane {
+    margin: 8px;
+    border: none;
+    border-radius: 18px;
+    background-color: alpha(black, 0.035);
+    box-shadow: none;
+}
+/* In the dark the glass has to be a clear step lighter than the content to read as a
+   pane of its own, with a lit rim and a deeper shadow. */
+@media (prefers-color-scheme: dark) {
+    .sidebar-pane {
+        background-color: alpha(currentColor, 0.085);
+        box-shadow: inset 0 0 0 1px alpha(currentColor, 0.09), 0 2px 14px alpha(black, 0.45);
+    }
+}
+/* What is inside the pane is drawn on the glass, not on colours of its own. */
+.sidebar-pane headerbar,
+.sidebar-pane toolbarview,
+.sidebar-pane .navigation-sidebar,
+.sidebar-pane scrolledwindow,
+.sidebar-pane listview,
+.sidebar-pane list {
+    background: none;
+    box-shadow: none;
+}
+
+/* The header bar is the toolbar of the window: 52 px, as Files's is in the recording,
+   with its items centred 26 from the top of the window. Its buttons are the toolbar items
+   of the WaveOS style: each a capsule of glass 36 px tall (8 from the top of the window), a faint
+   wash (#f7f7f7 on white) with a fainter rim, a touch stronger while pressed. */
+headerbar,
+headerbar > windowhandle > box {
+    min-height: 52px;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+headerbar button:not(.suggested-action):not(.destructive-action),
+headerbar menubutton > button:not(.suggested-action):not(.destructive-action),
+headerbar splitbutton > button,
+headerbar splitbutton > menubutton > button {
+    min-height: 36px;
+    /* 36 across with the padding, so a button with only a sign is a circle, as Files's
+       search button is (37 across in the recording). */
+    min-width: 20px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background-color: alpha(currentColor, 0.035);
+    box-shadow: inset 0 0 0 1px alpha(currentColor, 0.03);
+}
+/* In the sidebar the window buttons stand 26 from the top too: the pane begins 8 down,
+   so the bar in it is 36 tall, and the buttons beside the window buttons (an app's search
+   and menu) are smaller to fit it, 28. */
+.sidebar-pane headerbar,
+.sidebar-pane headerbar > windowhandle > box {
+    min-height: 36px;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+.sidebar-pane headerbar button:not(.suggested-action):not(.destructive-action),
+.sidebar-pane headerbar menubutton > button:not(.suggested-action):not(.destructive-action) {
+    /* 28 across all told: GTK adds the padding to the least size. */
+    min-height: 28px;
+    min-width: 20px;
+    padding: 0 4px;
+}
+headerbar button.suggested-action,
+headerbar button.destructive-action {
+    min-height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+}
+headerbar button:not(.suggested-action):not(.destructive-action):active,
+headerbar button:not(.suggested-action):not(.destructive-action):checked {
+    background-color: alpha(currentColor, 0.14);
+}
+/* The window buttons are not toolbar items (their look is set above). The selector is as
+   long as the one it has to outweigh. */
+headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action),
+headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action):active {
+    min-width: 14px;
+    min-height: 14px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+}
+
+/* Push buttons, to the regular size: 24 px tall with 6 px corners, a wash of
+   the colour of the text that does not change under the pointer and deepens while
+   pressed. A .pill button stays a capsule, and the suggested one is filled with the
+   accent colour by the toolkit already. */
+button {
+    min-height: 24px;
+    padding: 0 12px;
+    border-radius: 6px;
+}
+button.image-button,
+button.circular,
+menubutton > button.image-button {
+    min-width: 24px;
+    padding: 0 4px;
+}
+button.circular,
+button.pill,
+button.osd {
+    border-radius: 999px;
+}
+button.pill {
+    min-height: 28px;
+    padding: 0 20px;
+}
+button:not(.flat):not(.suggested-action):not(.destructive-action):not(.opaque):not(.osd),
+button:not(.flat):not(.suggested-action):not(.destructive-action):not(.opaque):not(.osd):hover {
+    background-color: alpha(currentColor, 0.08);
+}
+button:not(.flat):not(.suggested-action):not(.destructive-action):not(.opaque):not(.osd):active,
+button:not(.flat):not(.suggested-action):not(.destructive-action):not(.opaque):not(.osd):checked {
+    background-color: alpha(currentColor, 0.16);
+}
+/* Toolbar items keep their fainter glass (see headerbar above), which the rules for buttons
+   just above would otherwise darken: the selectors are as long as theirs and a word more. */
+headerbar button:not(.flat):not(.suggested-action):not(.destructive-action):not(.opaque):not(.osd),
+headerbar button:not(.flat):not(.suggested-action):not(.destructive-action):not(.opaque):not(.osd):hover {
+    background-color: alpha(currentColor, 0.035);
+}
+headerbar button:not(.flat):not(.suggested-action):not(.destructive-action):not(.opaque):not(.osd):active,
+headerbar button:not(.flat):not(.suggested-action):not(.destructive-action):not(.opaque):not(.osd):checked {
+    background-color: alpha(currentColor, 0.14);
+}
+/* The window buttons again, which the rules for buttons above would otherwise fill; the
+   selector is as long as theirs so that it outweighs them. */
+windowcontrols > button:not(.flat):not(.suggested-action):not(.destructive-action):not(.opaque):not(.osd),
+windowcontrols > button:not(.flat):not(.suggested-action):not(.destructive-action):not(.opaque):not(.osd):hover,
+windowcontrols > button:not(.flat):not(.suggested-action):not(.destructive-action):not(.opaque):not(.osd):active {
+    min-width: 14px;
+    min-height: 14px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+}
+
+/* Text fields: 26 px tall, 6 px corners, the colour of the content with a faint edge. The
+   ring round the field the keyboard is in is the accent colour at half strength, 3 px
+   wide; it comes in from further out and fainter, over 200 ms on an ease-out curve (a
+   spring in WaveOS's own apps; this is the nearest curve the toolkit has). */
+entry,
+spinbutton,
+dropdown > button,
+combobox > button {
+    min-height: 26px;
+    border-radius: 6px;
+}
+entry,
+spinbutton {
+    padding: 0 6px;
+    background-color: @view_bg_color;
+    box-shadow: inset 0 0 0 1px alpha(currentColor, 0.12);
+    outline: 0 solid transparent;
+    outline-offset: 5px;
+    transition: outline-color 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
+                outline-width 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
+                outline-offset 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+entry:focus-within,
+spinbutton:focus-within {
+    outline-color: alpha(@accent_bg_color, 0.5);
+    outline-width: 3px;
+    outline-offset: 0;
+}
+/* A search field is a capsule. */
+entry.search,
+searchbar entry {
+    border-radius: 999px;
+    padding: 0 8px;
+}
+/* The two buttons of a spin button sit inside the field and take its height. */
+spinbutton > button {
+    min-height: 0;
+    min-width: 22px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+}
+
+/* Checkboxes and radio buttons: 16 px with no outline, a wash while off and filled with
+   the accent colour once on; the corners of a checkbox are 4.5 px. */
+check,
+radio {
+    min-width: 16px;
+    min-height: 16px;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+    background-color: alpha(currentColor, 0.10);
+    -gtk-icon-size: 14px;
+}
+check {
+    border-radius: 4.5px;
+}
+radio {
+    border-radius: 999px;
+}
+check:active,
+radio:active {
+    background-color: alpha(currentColor, 0.16);
+}
+check:checked,
+check:indeterminate,
+radio:checked {
+    background-color: @accent_bg_color;
+    color: @accent_fg_color;
+}
+
+/* Switches, as WaveOS's Settings has them: a 40 by 16 capsule holding a wide knob,
+   grey while off and the accent colour once on. */
+switch {
+    min-width: 36px;
+    min-height: 12px;
+    padding: 2px;
+    border: none;
+    border-radius: 999px;
+    background-color: alpha(currentColor, 0.18);
+}
+switch:checked {
+    background-color: @accent_bg_color;
+}
+switch > slider {
+    min-width: 18px;
+    min-height: 12px;
+    margin: 0;
+    border: none;
+    border-radius: 999px;
+    background-color: white;
+    box-shadow: 0 0 0 0.5px alpha(black, 0.08), 0 1px 2px alpha(black, 0.22);
+}
+
+/* Sliders: a 6 px track that fills with the accent colour, and WaveOS's knob, a
+   white capsule of 24 by 20. */
+scale > trough {
+    border-radius: 999px;
+    background-color: alpha(currentColor, 0.09);
+}
+scale.horizontal > trough {
+    min-height: 6px;
+}
+scale.vertical > trough {
+    min-width: 6px;
+}
+scale > trough > highlight {
+    border-radius: 999px;
+    background-color: @accent_bg_color;
+}
+scale > trough > slider {
+    margin: -7px;
+    border: none;
+    border-radius: 999px;
+    background-color: white;
+    box-shadow: 0 0 0 0.5px alpha(black, 0.10), 0 1px 3px alpha(black, 0.22);
+}
+scale.horizontal > trough > slider {
+    min-width: 24px;
+    min-height: 20px;
+}
+scale.vertical > trough > slider {
+    min-width: 20px;
+    min-height: 24px;
+}
+
+/* Progress bars: 6 px with round ends. */
+progressbar > trough,
+progressbar > trough > progress {
+    min-height: 6px;
+    border-radius: 999px;
+}
+progressbar > trough {
+    background-color: alpha(currentColor, 0.09);
+}
+progressbar > trough > progress {
+    background-color: @accent_bg_color;
+}
+
+/* Scroll bars: the toolkit already lays them over the content, fades them out when
+   nothing scrolls and widens them under the pointer, as WaveOS does. The bar itself is
+   WaveOS's: 7 px wide and grey, 11 px under the pointer. */
+scrollbar > range > trough > slider {
+    min-width: 7px;
+    min-height: 7px;
+    border-radius: 999px;
+    background-color: alpha(currentColor, 0.36);
+}
+scrollbar.overlay-indicator:not(.hovering):not(.dragging) > range > trough > slider {
+    min-width: 7px;
+    min-height: 7px;
+}
+scrollbar.hovering > range > trough > slider,
+scrollbar.dragging > range > trough > slider {
+    min-width: 11px;
+    min-height: 11px;
+    background-color: alpha(currentColor, 0.52);
+}
+scrollbar.vertical > range > trough > slider {
+    min-height: 36px;
+}
+scrollbar.horizontal > range > trough > slider {
+    min-width: 36px;
+}
+
+/* Menus (those of an app, and the ones under the secondary button), in WaveOS's shape.
+   13 px corners; items 24 px tall whose highlight is a bar of the accent
+   colour with 8 px corners, 5 px in from the edge of the menu; text 16 px from that
+   edge; separators that run from where the text starts to where it ends, in an 11 px
+   gap. */
+popover.menu > contents {
+    padding: 5px;
+    border-radius: 13px;
+}
+popover.menu modelbutton {
+    min-height: 24px;
+    padding: 0 11px;
+    border-radius: 8px;
+}
+popover.menu modelbutton:hover,
+popover.menu modelbutton:selected {
+    background-color: @accent_bg_color;
+    color: @accent_fg_color;
+}
+popover.menu separator {
+    min-height: 1px;
+    margin: 5px 11px;
+    background-color: alpha(currentColor, 0.12);
+}
+/* A checked item of a menu is marked with a plain tick, in the colour of its text. */
+popover.menu check,
+popover.menu radio,
+popover.menu check:checked,
+popover.menu check:indeterminate,
+popover.menu radio:checked {
+    background: none;
+    color: inherit;
+}
+/* Every other popover takes the corners of a menu. */
+popover > contents {
+    border-radius: 13px;
+}
+
+/* Rows of a table: the chosen ones in the accent colour while the window is in use, in
+   grey when it is not, as WaveOS has it. */
+columnview > listview > row:selected {
+    background-color: @accent_bg_color;
+    color: @accent_fg_color;
+}
+columnview > listview > row:selected:backdrop {
+    background-color: alpha(currentColor, 0.14);
+    color: inherit;
+}
+
+/* Tooltips: a small card in the colours of a menu, not a black pill. */
+tooltip.background {
+    padding: 3px 8px;
+    border-radius: 6px;
+    background-color: @popover_bg_color;
+    color: @popover_fg_color;
+    box-shadow: inset 0 0 0 1px alpha(currentColor, 0.12);
+}
+tooltip.background label {
+    color: @popover_fg_color;
+}

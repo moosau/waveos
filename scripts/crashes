@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Reads the reports WaveOS keeps of what went wrong on a computer (system/crash-reports), and
+prints each problem once: what, how many times, from which version to which, and whether it
+is new since the last time this was asked.
+
+    python scripts/crashes <user@computer>     asks a computer, over ssh
+    python scripts/crashes vm                  asks the VM
+    python scripts/crashes <file or folder>    reads reports saved here ("-" for one piped in)
+    python scripts/crashes ... --all           the kernel's warnings too
+    python scripts/crashes ... --peek          without remembering what was shown
+
+A computer keeps its last 30 reports, and all of them are read: a crash is in every report of
+the week after it, counted once, and its version is the oldest of those reports. Nothing of a
+report is written down here or sent anywhere; what was shown is remembered as fingerprints
+and versions, in ~/.waveos/crashes.json, outside the repository.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+REPORTS = "/var/log/waveos/reports"
+MEMORY = Path(os.environ.get("WAVEOS_CRASHES_MEMORY") or Path.home() / ".waveos" / "crashes.json")
+VM_USER = os.environ.get("WAVEOS_VM_USER", "waveos")
+VM_PORT = os.environ.get("WAVEOS_VM_PORT", "2222")
+VM_KEY = os.environ.get("WAVEOS_SSH_KEY") or str(Path.home() / ".ssh" / "waveos_vm")
+VM_KNOWN_HOSTS = os.environ.get("WAVEOS_SSH_KNOWN_HOSTS") or str(Path.home() / ".ssh" / "known_hosts_waveos")
+VM = ["-i", VM_KEY, "-p", VM_PORT, "-o", f"UserKnownHostsFile={VM_KNOWN_HOSTS}", f"{VM_USER}@127.0.0.1"]
+FILE_MARK = "@@waveos-report@@"
+
+KINDS = [("crash", "CRASHED"), ("shell", "THE SHELL STOPPED"), ("update", "UPDATES"),
+         ("unit", "FAILED SERVICES"), ("error", "ERRORS WRITTEN DOWN"), ("kernel", "THE KERNEL")]
+# Where a crash was is the first of its frames that is not the machinery of crashing itself.
+MACHINERY = re.compile(r"^(libc\.so|ld-linux|libpthread|libstdc\+\+|libgcc_s|libKF6Crash|linux-vdso|libasan)|"
+                       r"^(raise|abort|gsignal|__|_ZN?K?9QMessageLogger|qt_message|qAbort|qBadAlloc|KCrash|_ZN6KCrash)")
+JOURNAL_LINE = re.compile(r"^(\d{4}-\d\d-\d\dT[\d:]+\S*) \S+ ([^\s\[:]+)(?:\[\d+\])?: (.*)$")
+LISTED = re.compile(r"^\w{3} (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) \S+\s+(\d+)\s+\d+\s+\d+\s+(\S+)\s+\S+\s+(/.*?)(?:\s+[\d.]+[BKMGT]?|\s+-)?\s*$")
+
+
+class Problem(Exception):
+    pass
+
+
+def read_reports(where):
+    """The text of each report."""
+    if where == "-":
+        return [sys.stdin.read()]
+    path = Path(where)
+    if path.is_file():
+        return [path.read_text(encoding="utf-8", errors="replace")]
+    if path.is_dir():
+        files = sorted(path.glob("report-*.txt")) or sorted(path.glob("*.txt"))
+        if not files:
+            raise Problem(f"no reports in {where}")
+        return [f.read_text(encoding="utf-8", errors="replace") for f in files]
+    if where != "vm" and ("/" in where or "\\" in where or where.startswith("-")):
+        raise Problem(f"there is no {where}")
+    # Readable by the first account's group; sudo where that is not so, if it asks nothing.
+    script = (f"show='cd {REPORTS} && for f in report-*.txt; do [ -f \"$f\" ] || exit 4; echo {FILE_MARK}; cat \"$f\"; done'; "
+              f"[ -d {REPORTS} ] || exit 4; "
+              f'if [ -r {REPORTS} ]; then sh -c "$show"; else sudo -n sh -c "$show"; fi')
+    target = VM if where == "vm" else [where]
+    answer = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", *target, script],
+                            capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
+    if answer.returncode == 4:
+        raise Problem(f"{where} has no reports yet")
+    if answer.returncode:
+        raise Problem(answer.stderr.decode("utf-8", "replace").strip() or f"{where} did not answer")
+    return [part for part in answer.stdout.decode("utf-8", "replace").split(FILE_MARK + "\n") if part.strip()]
+
+
+def version_key(version):
+    return tuple(int(n) for n in re.findall(r"\d+", version)) or (0,)
+
+
+def plain(message):
+    """A message without what differs from one time to the next: numbers, addresses, ids."""
+    message = re.sub(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{22,}\b|\b0x[0-9a-fA-F]+\b", "…", message)
+    message = re.sub(r"(/home|/run/user)/[^/\s:\"']+", r"\1/…", message)
+    message = re.sub(r"\b(?=[0-9a-f]*\d)[0-9a-f]{12,}\b", "…", message)
+    return re.sub(r"\d+", "#", message).strip()
+
+
+class Found:
+    """Every problem, with the times it happened: {key of one time: version}."""
+
+    def __init__(self):
+        self.times = {}
+
+    def add(self, kind, program, what, once, version):
+        times = self.times.setdefault((kind, program, what), {})
+        before = times.get(once)
+        if before is None or version_key(version) < version_key(before):
+            times[once] = version
+
+
+def read_report(report, found, places, crashed):
+    heading = re.search(r"^WaveOS (\S+) on ", report, re.M)
+    if not re.search(r"^WaveOS report, ", report, re.M) or not heading:
+        raise Problem("this is not one of WaveOS's reports")
+    version = heading.group(1)
+    sections = re.split(r"^===== (.*?) =====$", report, flags=re.M)[1:]
+    for title, body in zip(sections[::2], sections[1::2]):
+        lines = body.splitlines()
+        if title.startswith("Programs that crashed"):
+            for line in lines:
+                listed = LISTED.match(line)
+                if listed:
+                    when, pid, signal, program = listed.groups()
+                    once = (when, pid)
+                    before = crashed.get(once)
+                    if before is None or version_key(version) < version_key(before[2]):
+                        crashed[once] = (program.removesuffix(" (deleted)").rsplit("/", 1)[-1], signal, version)
+        elif title.startswith("Where the last crashes"):
+            once = None
+            for line in lines:
+                pid = re.match(r"^\s*PID: (\d+)", line)
+                if pid:
+                    once, number = None, pid.group(1)
+                when = re.match(r"^\s*Timestamp: \w{3} (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)", line)
+                if when:
+                    once = (when.group(1), number)
+                frame = re.match(r"^\s*#\d+\s+0x[0-9a-f]+\s+(.+?)\s+\(([^)]*)\)", line)
+                if frame and once and once not in places:
+                    function, library = frame.groups()
+                    if MACHINERY.search(library) or MACHINERY.search(function):
+                        continue
+                    places[once] = function if function != "n/a" else re.sub(r"\s", "", library)
+        elif title.startswith("What failed"):
+            for line in lines:
+                unit = re.match(r"^\W*(\S+\.\w+)\s+\S+\s+failed\s+\S+", line)
+                if unit:
+                    found.add("unit", unit.group(1), "failed", report, version)
+        elif title.startswith("WaveOS's shell stopping"):
+            for line in lines:
+                stopped = re.search(r"the shell stopped (.*)$", line)
+                # Told to quit (0, or a signal others send) is not going wrong.
+                if stopped and not re.search(r"\(status (0|129|130|137|143)\)", line):
+                    found.add("shell", "waveos-shell", "stopped " + re.sub(r";.*", "", stopped.group(1)), line, version)
+        elif title.startswith(("Errors,", "WaveOS's own messages,", "The kernel,")):
+            for line in lines:
+                entry = JOURNAL_LINE.match(line)
+                # A crash's own message is told of above.
+                if not entry or entry.group(2) in ("systemd-coredump", "waveos-shell-keeper"):
+                    continue
+                kind = "kernel" if entry.group(2) == "kernel" else "error"
+                found.add(kind, entry.group(2), plain(entry.group(3)), line, version)
+        elif title.startswith("The last update"):
+            state = next((line for line in lines if line.strip()), "")
+            if state.startswith("failed"):
+                found.add("update", "waveos-update", state, state, version)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Prints each problem in WaveOS's crash reports once.")
+    parser.add_argument("where", help="user@computer, vm, or a file or folder of reports")
+    parser.add_argument("--all", action="store_true", help="the kernel's warnings too")
+    parser.add_argument("--peek", action="store_true", help="do not remember what is shown")
+    options = parser.parse_args()
+
+    reports = read_reports(options.where)
+    found, places, crashed = Found(), {}, {}
+    for report in reports:
+        read_report(report, found, places, crashed)
+    for once, (program, signal, version) in crashed.items():
+        place = places.get(once)
+        found.add("crash", program, signal + (f" in {place}" if place else ", place not recorded"), once, version)
+
+    try:
+        memory = json.loads(MEMORY.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        memory = {}
+    except ValueError:
+        raise Problem(f"{MEMORY} is damaged; move it away to start again")
+
+    print(f"{len(reports)} report{'s' if len(reports) != 1 else ''} read")
+    new = 0
+    left_out = 0
+    for kind, heading in KINDS:
+        rows = []
+        for (its, program, what), times in found.times.items():
+            if its != kind:
+                continue
+            if kind == "kernel" and not options.all:
+                left_out += 1
+                continue
+            mark = hashlib.sha256("\0".join((kind, program, what)).encode()).hexdigest()[:20]
+            before = memory.get(mark)
+            versions = sorted([*times.values(), *(before or ())], key=version_key)
+            memory[mark] = [versions[0], versions[-1]]
+            new += before is None
+            span = versions[0] if versions[0] == versions[-1] else f"{versions[0]} to {versions[-1]}"
+            rows.append((before is not None, -len(times), program, what, span))
+        if rows:
+            print(f"\n{heading}")
+        for known, count, program, what, span in sorted(rows):
+            unit = "report" if kind == "unit" else "time"
+            print(f"  {'   ' if known else 'NEW'} {program}: {what[:200]}"
+                  f"  [{-count} {unit}{'s' if count != -1 else ''}, {span}]")
+    if left_out:
+        print(f"\n{left_out} distinct kernel warnings left out (--all shows them)")
+    print(f"\n{new} new since last asked" if new else "\nnothing new since last asked")
+    if not options.peek:
+        MEMORY.parent.mkdir(parents=True, exist_ok=True)
+        partial = MEMORY.with_suffix(".partial")
+        partial.write_text(json.dumps(memory, indent=0, sort_keys=True), encoding="utf-8")
+        partial.replace(MEMORY)
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        main()
+    except (Problem, OSError, subprocess.TimeoutExpired) as problem:
+        print(f"crashes: {problem}", file=sys.stderr)
+        sys.exit(2)

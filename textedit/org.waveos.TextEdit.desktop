@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=TextEdit
+GenericName=Text Editor
+Comment=Write and edit rich and plain text documents
+Exec=waveos-textedit %U
+Icon=org.waveos.TextEdit
+Categories=Qt;Utility;TextEditor;
+Keywords=text;editor;rtf;rich text;notes;document;write;
+MimeType=text/plain;text/rtf;application/rtf;text/html;application/xhtml+xml;text/markdown;text/x-markdown;text/x-log;text/csv;text/tab-separated-values;text/x-readme;text/x-changelog;text/x-copying;text/x-authors;text/x-install;text/x-makefile;text/x-cmake;text/x-csrc;text/x-chdr;text/x-c++src;text/x-c++hdr;text/x-c;text/x-c++;text/x-objcsrc;text/x-java;text/x-python;text/x-python3;application/x-python;text/x-script.python;text/x-shellscript;application/x-shellscript;text/x-perl;application/x-perl;text/x-ruby;application/x-ruby;text/x-php;application/x-php;text/x-go;text/rust;text/x-rust;text/x-csharp;text/x-kotlin;text/x-scala;text/x-swift;text/x-lua;text/x-tcl;text/x-sql;application/sql;text/x-qml;text/javascript;application/javascript;application/x-javascript;text/x-typescript;application/typescript;application/json;application/x-yaml;text/x-yaml;application/yaml;application/toml;text/x-toml;text/css;text/x-scss;text/x-sass;text/xml;application/xml;text/x-ini;text/x-desktop;application/x-desktop;text/x-patch;text/x-diff;text/x-tex;text/x-bibtex;text/x-troff-man;text/x-gettext-translation;text/x-subrip;text/vtt;application/x-zerosize;
+StartupWMClass=org.waveos.TextEdit
+StartupNotify=true
+Actions=new-document;
+
+[Desktop Action new-document]
+Name=New Document
+Exec=waveos-textedit

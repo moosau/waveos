@@ -1,0 +1,32 @@
+#!/bin/sh
+# Gives the terminal the appearance the system has: WaveOS Light or WaveOS Dark, for the windows
+# it opens from now on and for every tab already open. Konsole has no way to follow the
+# system's light and dark by itself; the shell runs this whenever the appearance changes
+# (and once at login). A profile the account chose itself, other than these two, is left.
+#   waveos-terminal-look dark|light
+set -u
+case "${1:-}" in
+    dark) want="WaveOS Dark"; file=WaveOSDark.profile ;;
+    light) want="WaveOS Light"; file=WaveOSLight.profile ;;
+    *) echo "usage: waveos-terminal-look dark|light" >&2; exit 2 ;;
+esac
+
+# What new windows open with.
+current=$(kreadconfig6 --file konsolerc --group "Desktop Entry" --key DefaultProfile)
+case "$current" in
+    ""|WaveOSLight.profile|WaveOSDark.profile)
+        kwriteconfig6 --file konsolerc --group "Desktop Entry" --key DefaultProfile "$file" ;;
+esac
+
+# The tabs already open, in every Konsole that runs.
+command -v qdbus6 > /dev/null || exit 0
+for service in $(qdbus6 2> /dev/null | grep -E '^ *org\.kde\.konsole'); do
+    for session in $(qdbus6 "$service" 2> /dev/null | grep -E '^/Sessions/[0-9]+$'); do
+        profile=$(qdbus6 "$service" "$session" org.kde.konsole.Session.profile 2> /dev/null)
+        case "$profile" in
+            "WaveOS Light"|"WaveOS Dark")
+                [ "$profile" = "$want" ] || qdbus6 "$service" "$session" org.kde.konsole.Session.setProfile "$want" > /dev/null 2>&1 ;;
+        esac
+    done
+done
+exit 0

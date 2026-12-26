@@ -1,0 +1,2277 @@
+diff --git a/kstyle/breezehelper.cpp b/kstyle/breezehelper.cpp
+index 6361c6f2..a922e683 100644
+--- a/kstyle/breezehelper.cpp
++++ b/kstyle/breezehelper.cpp
+@@ -692,54 +692,48 @@ void Helper::renderButtonFrame(QPainter *painter,
+         return;
+     }
+ 
+-    // WaveOS: a button as WaveOS draws one. It has no outline and no shadow: it is a wash
+-    // of black (white in the dark look) over whatever is behind it, stronger while it is
+-    // pressed, and the default button of the window in use is filled with the accent
+-    // colour. Nothing changes under the pointer, except that a flat button shows its wash.
+-    // The frame takes the whole rect.
++    // WaveOS: a push button as the WaveOS kit draws one (Push Button, Bordered Neutral and
++    // Default / Preferred). It has no outline and no shadow: it lies on a layer of black
++    // (white in the dark look) at the kit's idle strength, a stronger one while it is held
++    // down or checked, and half as strong while it is disabled. The default button of the
++    // window in use is filled with the accent colour, which darkens while it is held. A
++    // flat button (Borderless) shows nothing until it is held or checked. Nothing changes
++    // under the pointer. The frame takes the whole rect.
+     Q_UNUSED(penAnimation)
++    Q_UNUSED(hovered)
+     const QRectF frameRect(rect);
+     // setting color group to work around KColorScheme feature
+-    const QColor &highlightColor = palette.color(!enabled ? QPalette::Disabled : QPalette::Active, QPalette::Highlight);
+-    const QColor restColor = washColor(palette, 0.075, 0.11);
+-    const QColor pressedWash = washColor(palette, 0.16, 0.22);
+-    const bool accented = !flat && defaultButton && isActiveWindow && enabled;
++    const QColor &highlightColor = palette.color(QPalette::Active, QPalette::Highlight);
++    const bool accented = !flat && defaultButton && isActiveWindow;
+ 
+     QColor bgColor;
+     QColor downColor;
+     if (accented) {
+-        bgColor = highlightColor;
+-        // pressed, the accent goes a step darker in the light look and lighter in the dark one
+-        downColor = KColorUtils::mix(highlightColor, isDark(palette) ? QColor(Qt::white) : QColor(Qt::black), 0.16);
+-    } else if (flat) {
+-        bgColor = (hovered && enabled) ? restColor : alphaColor(restColor, 0);
+-        downColor = pressedWash;
++        bgColor = enabled ? highlightColor : alphaColor(highlightColor, WaveOS::DisabledOpacity * WaveOS::DisabledOpacity);
++        downColor = accentClickedColor(highlightColor);
+     } else {
+-        bgColor = enabled ? restColor : alphaColor(restColor, 0.5);
+-        downColor = pressedWash;
++        const QColor idle = fillColor(palette, checked ? WaveOS::FillCheckedIdle : WaveOS::FillIdle);
++        if (flat && !checked) {
++            bgColor = alphaColor(idle, 0);
++        } else {
++            bgColor = enabled ? idle : alphaColor(idle, WaveOS::DisabledOpacity);
++        }
++        downColor = fillColor(palette, checked ? WaveOS::FillCheckedClicked : WaveOS::FillClicked);
+     }
+-    if (checked) {
+-        bgColor = hasNeutralHighlight ? alphaColor(neutralText(palette), highlightBackgroundAlpha) : pressedWash;
++    if (checked && hasNeutralHighlight) {
++        bgColor = alphaColor(neutralText(palette), highlightBackgroundAlpha);
+     }
+ 
+-    // pressing fades in and out over the style's animation time
++    // holding it down fades in and out over the style's animation time
+     if (bgAnimation != AnimationData::OpacityInvalid && enabled) {
+         bgColor = KColorUtils::mix(bgColor, downColor, bgAnimation);
+     } else if (down && enabled) {
+         bgColor = downColor;
+     }
+ 
+-    // The corners: those of a regular control, or a capsule once the button is as tall
+-    // as a large control (and is not a big square tool button).
+-    const qreal roundRadius = std::max(rect.width(), rect.height()) / 2;
+-    qreal radius = qMin(qreal(Metrics::Frame_FrameRadius), frameRect.height() / 2);
+-    if (roundButton) {
+-        radius = roundRadius;
+-    } else if (frameRect.height() >= Metrics::Button_CapsuleHeight && frameRect.height() <= 2 * Metrics::Button_MinHeight - 8) {
+-        radius = frameRect.height() / 2;
+-    }
++    // The corners: those of the size the button's height makes it, or a capsule.
++    const qreal radius = roundButton ? std::max(rect.width(), rect.height()) / 2 : WaveOS::radiusForHeight(frameRect.height());
+ 
+-    // Render button
+     painter->setRenderHint(QPainter::Antialiasing, true);
+     painter->setBrush(bgColor);
+     if (hasNeutralHighlight) {
+@@ -750,14 +744,179 @@ void Helper::renderButtonFrame(QPainter *painter,
+         painter->drawRoundedRect(frameRect, radius, radius);
+     }
+ 
+-    // The ring round the button the keyboard is on: the accent colour at half strength.
+     if (visualFocus && enabled) {
+-        const qreal ring = 3;
+-        painter->setBrush(Qt::NoBrush);
+-        painter->setPen(QPen(alphaColor(highlightColor, 0.5), ring));
+-        const qreal ringRadius = qMax(radius - ring / 2, 0.0);
+-        painter->drawRoundedRect(frameRect.adjusted(ring / 2, ring / 2, -ring / 2, -ring / 2), ringRadius, ringRadius);
++        renderFocusRing(painter, frameRect, radius, highlightColor);
++    }
++}
++
++//______________________________________________________________________________
++void Helper::renderFocusRing(QPainter *painter, const QRectF &rect, qreal radius, const QColor &accent, qreal opacity) const
++{
++    // WaveOS: the kit draws its focus ring outside the control: a thick ring (3.5) of the
++    // accent colour at 25% and, at the control's edge, a thin one (1) at 15%. Qt clips a
++    // widget's painting to its own rect and Breeze leaves no room round a control, so the
++    // same two rings are drawn just inside the edge instead, the thin one outermost.
++    if (opacity <= 0) {
++        return;
++    }
++    painter->save();
++    painter->setRenderHint(QPainter::Antialiasing, true);
++    painter->setBrush(Qt::NoBrush);
++
++    const qreal thick = WaveOS::FocusRingThick;
++    painter->setPen(QPen(alphaColor(accent, WaveOS::FocusRingThickAlpha * opacity), thick));
++    const QRectF thickRect = rect.adjusted(thick / 2, thick / 2, -thick / 2, -thick / 2);
++    const qreal thickRadius = qMax(radius - thick / 2, 0.0);
++    painter->drawRoundedRect(thickRect, thickRadius, thickRadius);
++
++    const qreal thin = WaveOS::FocusRingThin;
++    painter->setPen(QPen(alphaColor(accent, WaveOS::FocusRingThinAlpha * opacity), thin));
++    const QRectF thinRect = rect.adjusted(thin / 2, thin / 2, -thin / 2, -thin / 2);
++    const qreal thinRadius = qMax(radius - thin / 2, 0.0);
++    painter->drawRoundedRect(thinRect, thinRadius, thinRadius);
++    painter->restore();
++}
++
++//______________________________________________________________________________
++void Helper::renderTextField(QPainter *painter, const QRectF &rect, const QPalette &palette, bool enabled, bool neutral, qreal focus, qreal radius) const
++{
++    // WaveOS: a text field as the kit draws one (Text Field, _Input Fields, Content Area):
++    // the palette's Base inside a hairline of black at 8% (the kit's shadow of spread 1),
++    // with the corners of its size. Disabled, the fill is at half strength and the
++    // hairline at 4%. It does not change under the pointer. The kit draws the hairline
++    // just outside the field; it is drawn as the field's outermost pixel here, since a
++    // widget cannot paint outside its own rect.
++    painter->save();
++    painter->setRenderHint(QPainter::Antialiasing);
++    painter->setPen(Qt::NoPen);
++
++    const QRectF fillRect = rect.adjusted(1, 1, -1, -1);
++    const qreal fillRadius = qMax(radius - 1, 0.0);
++
++    QPainterPath hairline;
++    hairline.addRoundedRect(rect, radius, radius);
++    hairline.addRoundedRect(fillRect, fillRadius, fillRadius);
++    painter->setBrush(neutral ? neutralText(palette) : fillColor(palette, enabled ? WaveOS::FieldBorder : WaveOS::FieldBorderDisabled));
++    painter->drawPath(hairline);
++
++    // in the dark look a field is a step lighter than its Base, as in WaveOS
++    QColor base = palette.color(QPalette::Base);
++    if (isDark(palette)) {
++        base = KColorUtils::mix(base, Qt::white, WaveOS::FieldDarkLift);
++    }
++    if (!enabled) {
++        base = alphaColor(base, WaveOS::DisabledOpacity);
++    }
++    painter->setBrush(base);
++    painter->drawRoundedRect(fillRect, fillRadius, fillRadius);
++    painter->restore();
++
++    if (focus > 0 && enabled && !neutral) {
++        renderFocusRing(painter, rect, radius, palette.color(QPalette::Active, QPalette::Highlight), focus);
++    }
++}
++
++//______________________________________________________________________________
++void Helper::renderMagnifyingGlass(QPainter *painter, const QRectF &rect, const QColor &color) const
++{
++    // WaveOS: the kit's magnifying glass (the magnifying glass, medium weight): a
++    // ring in the upper left of the square, its handle running down to the lower right.
++    const qreal pen = qMax(1.25, rect.width() / 9);
++    const qreal ring = 0.66 * rect.width();
++    const QRectF ringRect(rect.left() + pen / 2, rect.top() + pen / 2, ring - pen, ring - pen);
++    const qreal handleStart = 0.5 * M_SQRT1_2 * (ring - pen);
++
++    painter->save();
++    painter->setRenderHint(QPainter::Antialiasing);
++    painter->setBrush(Qt::NoBrush);
++    painter->setPen(QPen(color, pen, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
++    painter->drawEllipse(ringRect);
++    painter->drawLine(ringRect.center() + QPointF(handleStart, handleStart), rect.bottomRight() - QPointF(pen / 2, pen / 2));
++    painter->restore();
++}
++
++//______________________________________________________________________________
++void Helper::renderChevron(QPainter *painter, const QPointF &centre, const QColor &color, ArrowOrientation orientation, qreal halfWidth, qreal height, qreal penWidth) const
++{
++    QPolygonF chevron;
++    switch (orientation) {
++    case ArrowUp:
++        chevron << centre + QPointF(-halfWidth, height / 2) << centre + QPointF(0, -height / 2) << centre + QPointF(halfWidth, height / 2);
++        break;
++    case ArrowDown:
++        chevron << centre + QPointF(-halfWidth, -height / 2) << centre + QPointF(0, height / 2) << centre + QPointF(halfWidth, -height / 2);
++        break;
++    case ArrowLeft:
++        chevron << centre + QPointF(height / 2, -halfWidth) << centre + QPointF(-height / 2, 0) << centre + QPointF(height / 2, halfWidth);
++        break;
++    case ArrowRight:
++        chevron << centre + QPointF(-height / 2, -halfWidth) << centre + QPointF(height / 2, 0) << centre + QPointF(-height / 2, halfWidth);
++        break;
++    default:
++        return;
+     }
++
++    painter->save();
++    painter->setRenderHint(QPainter::Antialiasing);
++    painter->setBrush(Qt::NoBrush);
++    painter->setPen(QPen(color, penWidth, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
++    painter->drawPolyline(chevron);
++    painter->restore();
++}
++
++//______________________________________________________________________________
++void Helper::renderGlassCapsule(QPainter *painter, const QRectF &rect, const QPalette &palette, bool pressed, bool enabled) const
++{
++    // WaveOS: a toolbar item as the kit draws one (Window/Button, Liquid Wave - Small): a
++    // capsule of pale glass with a lit rim and a soft shadow 8 below it. Blurring what
++    // lies behind is not done here; over a plain toolbar the fill alone reads the same.
++    const bool dark = isDark(palette);
++    const qreal radius = 0.5 * qMin(rect.width(), rect.height());
++
++    painter->save();
++    painter->setRenderHint(QPainter::Antialiasing, true);
++    painter->setPen(Qt::NoPen);
++
++    // The shadow: the kit's is blur 40 at 12%, 8 down, far wider than a toolbar leaves
++    // room for, so it is laid down as a few widening rings that fade, inside the rect
++    // the item was given.
++    if (enabled) {
++        static constexpr int steps = 3;
++        for (int i = steps; i >= 1; --i) {
++            const qreal grow = 0.5 * i;
++            painter->setBrush(QColor::fromRgbF(0, 0, 0, WaveOS::GlassShadowAlpha / (steps + 1)));
++            painter->drawRoundedRect(rect.adjusted(-grow, -grow + 1, grow, grow + 1), radius + grow, radius + grow);
++        }
++    }
++
++    // The glass.
++    QColor fill = dark ? QColor::fromRgbF(1, 1, 1, WaveOS::GlassDarkFill) : QColor::fromRgbF(1, 1, 1, WaveOS::GlassLightFill);
++    if (!enabled) {
++        fill = alphaColor(fill, WaveOS::DisabledOpacity);
++    }
++    painter->setBrush(fill);
++    painter->drawRoundedRect(rect, radius, radius);
++
++    // Held down or checked, the item darkens inside.
++    if (pressed && enabled) {
++        painter->setBrush(fillColor(palette, WaveOS::GlassPressed));
++        painter->drawRoundedRect(rect, radius, radius);
++    }
++
++    // The lit rim, brightest along the top as the kit's light comes from above left.
++    QLinearGradient rim(rect.topLeft(), rect.bottomLeft());
++    const qreal rimAlpha = dark ? WaveOS::GlassRimDark : WaveOS::GlassRimLight;
++    rim.setColorAt(0, QColor::fromRgbF(1, 1, 1, rimAlpha));
++    rim.setColorAt(1, QColor::fromRgbF(1, 1, 1, rimAlpha * 0.35));
++    painter->setBrush(Qt::NoBrush);
++    painter->setPen(QPen(QBrush(rim), PenWidth::Frame));
++    const QRectF rimRect = strokedRect(rect);
++    painter->drawRoundedRect(rimRect, radius - 0.5, radius - 0.5);
++
++    // and a hairline round it, so that it holds its shape over a white toolbar
++    painter->setPen(QPen(fillColor(palette, WaveOS::Fill{0.06, 0.25}), PenWidth::Frame));
++    painter->drawRoundedRect(rect.adjusted(-0.5, -0.5, 0.5, 0.5), radius + 0.5, radius + 0.5);
++    painter->restore();
+ }
+ 
+ //______________________________________________________________________________
+@@ -857,6 +1016,58 @@ void Helper::renderSeparator(QPainter *painter, const QRectF &rect, const QColor
+     }
+ }
+ 
++//______________________________________________________________________________
++void Helper::renderToggleBackground(QPainter *painter, const QRectF &rect, const QPalette &palette, bool on, bool neutralHighlight, bool sunken, qreal animation, qreal radius) const
++{
++    // WaveOS: a checkbox or radio button as the WaveOS kit draws one (Checkboxes, Radio
++    // Button): a box of 16 with no outline, on a layer of black at the idle strength
++    // while it is off, filled with the accent colour once on. Held down, the layer is
++    // stronger and the accent darker. In a window that is not in use a box that is on
++    // keeps the grey layer and only its mark shows it is on; a disabled one is drawn at
++    // half strength.
++    const bool inactive = palette.currentColorGroup() == QPalette::Inactive;
++    const bool disabled = palette.currentColorGroup() == QPalette::Disabled;
++    const QColor accent = palette.color(QPalette::Active, QPalette::Highlight);
++
++    painter->save();
++    painter->setRenderHint(QPainter::Antialiasing, true);
++    painter->setPen(Qt::NoPen);
++    if (disabled) {
++        painter->setOpacity(WaveOS::DisabledOpacity);
++    }
++
++    painter->setBrush(fillColor(palette, sunken ? WaveOS::FillClicked : WaveOS::FillIdle));
++    painter->drawRoundedRect(rect, radius, radius);
++
++    if (on) {
++        QColor fill;
++        if (neutralHighlight) {
++            fill = neutralText(palette);
++        } else if (inactive) {
++            fill = sunken ? fillColor(palette, WaveOS::FillOnClicked) : QColor(Qt::transparent);
++        } else {
++            fill = sunken ? accentClickedColor(accent) : accent;
++        }
++        if (animation != AnimationData::OpacityInvalid) {
++            painter->setOpacity(painter->opacity() * animation);
++        }
++        painter->setBrush(fill);
++        painter->drawRoundedRect(rect, radius, radius);
++    }
++    painter->restore();
++}
++
++//______________________________________________________________________________
++QColor Helper::toggleMarkColor(const QPalette &palette, bool neutralHighlight) const
++{
++    // WaveOS: on the accent colour the mark is white (the colour meant for text on it); on
++    // the grey of a window not in use, or of a neutral highlight, it takes the text colour.
++    if (neutralHighlight || palette.currentColorGroup() == QPalette::Inactive) {
++        return palette.color(QPalette::Active, QPalette::Text);
++    }
++    return palette.color(QPalette::Active, QPalette::HighlightedText);
++}
++
+ //______________________________________________________________________________
+ void Helper::renderCheckBoxBackground(QPainter *painter,
+                                       const QRectF &rect,
+@@ -866,30 +1077,17 @@ void Helper::renderCheckBoxBackground(QPainter *painter,
+                                       bool sunken,
+                                       qreal animation) const
+ {
+-    // setup painter
+-    painter->setRenderHint(QPainter::Antialiasing, true);
+-
+-    // WaveOS: a checkbox as WaveOS draws one: a 16 square with round corners and no
+-    // outline, a wash of grey while it is off and filled with the accent colour once on.
+-    QRectF frameRect(rect);
+-    frameRect.adjust(2, 2, -2, -2);
+-
+-    const QColor fill = neutalHighlight ? neutralText(palette) : palette.highlight().color();
+-    const auto radius = Metrics::CheckBox_Radius;
+-
+-    painter->setPen(Qt::NoPen);
+-    painter->setBrush(sunken ? washColor(palette, 0.16, 0.22) : washColor(palette, 0.10, 0.13));
+-    painter->drawRoundedRect(frameRect, radius, radius);
+-
+-    if (state == CheckOff) {
+-        return;
+-    }
+-
+-    painter->setBrush(fill);
+-    if (state == CheckAnimated) {
+-        painter->setOpacity(animation);
+-    }
+-    painter->drawRoundedRect(frameRect, radius, radius);
++    // the box is the indicator less its focus margins: 16, with corners of 5.5
++    const qreal margin = Metrics::CheckBox_FocusMarginWidth;
++    const QRectF frameRect = rect.adjusted(margin, margin, -margin, -margin);
++    renderToggleBackground(painter,
++                           frameRect,
++                           palette,
++                           state != CheckOff,
++                           neutalHighlight,
++                           sunken,
++                           state == CheckAnimated ? animation : AnimationData::OpacityInvalid,
++                           WaveOS::Medium.checkboxRadius);
+ }
+ 
+ //______________________________________________________________________________
+@@ -909,41 +1107,30 @@ void Helper::renderCheckBox(QPainter *painter,
+     Q_UNUSED(mouseOver)
+     Q_UNUSED(hoverAnimation)
+ 
+-    // setup painter
+-    painter->setRenderHint(QPainter::Antialiasing, true);
+-
+-    // copy rect and radius
+-    QRectF frameRect(rect);
+-    frameRect.adjust(2, 2, -2, -2);
+-
+-    // check
+-    auto leftPoint = frameRect.center();
+-    leftPoint.setX(frameRect.left() + 4.25);
+-    leftPoint.setY(leftPoint.y() + 0.5);
+-
+-    auto bottomPoint = frameRect.center();
+-    bottomPoint.setX(bottomPoint.x() - 1.25);
+-    bottomPoint.setY(frameRect.bottom() - 4.75);
+-
+-    auto rightPoint = frameRect.center();
+-    rightPoint.setX(rightPoint.x() + 3.75);
+-    rightPoint.setY(frameRect.top() + 4.75);
++    const qreal margin = Metrics::CheckBox_FocusMarginWidth;
++    const QPointF centre = rect.adjusted(margin, margin, -margin, -margin).center();
+ 
++    // WaveOS: the kit's checkmark (9.31 by 8.93, set 3.34 and 3.53 into a box of 16), drawn
++    // along the middle of its stroke so that it can be drawn in as it is checked.
+     QPainterPath path;
+-    path.moveTo(leftPoint);
+-    path.lineTo(bottomPoint);
+-    path.lineTo(rightPoint);
++    path.moveTo(centre + QPointF(-3.76, 0.28));
++    path.lineTo(centre + QPointF(-1.0, 3.38));
++    path.lineTo(centre + QPointF(3.75, -3.61));
+ 
+-    // WaveOS: the mark of a box that is neither on nor off is a dash.
+-    const QLineF dash(frameRect.center() - QPointF(3.5, 0), frameRect.center() + QPointF(3.5, 0));
++    // and the dash of a box that is neither on nor off: 6.5 by 2 with round ends
++    const qreal dashReach = 0.5 * (WaveOS::DashWidth - WaveOS::DashHeight);
++    const QLineF dash(centre - QPointF(dashReach, 0), centre + QPointF(dashReach, 0));
+ 
++    painter->save();
++    painter->setRenderHint(QPainter::Antialiasing, true);
+     painter->setBrush(Qt::NoBrush);
++    if (palette.currentColorGroup() == QPalette::Disabled) {
++        painter->setOpacity(WaveOS::DisabledOpacity);
++    }
+ 
+-    // WaveOS: the mark is drawn on the accent colour, in the colour meant for that, with
+-    // round ends.
+-    auto checkPen = QPen(neutalHighlight ? palette.text() : palette.highlightedText(), 1.8);
+-    checkPen.setCapStyle(Qt::RoundCap);
+-    checkPen.setJoinStyle(Qt::RoundJoin);
++    QPen checkPen(toggleMarkColor(palette, neutalHighlight), WaveOS::CheckmarkPen, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
++    QPen dashPen(checkPen);
++    dashPen.setWidthF(WaveOS::DashHeight);
+ 
+     switch (state) {
+     case CheckOff:
+@@ -953,7 +1140,7 @@ void Helper::renderCheckBox(QPainter *painter,
+         painter->drawPath(path);
+         break;
+     case CheckPartial:
+-        painter->setPen(checkPen);
++        painter->setPen(dashPen);
+         painter->drawLine(dash);
+         break;
+     case CheckAnimated:
+@@ -961,12 +1148,13 @@ void Helper::renderCheckBox(QPainter *painter,
+         case CheckOff:
+             break;
+         case CheckOn:
+-            checkPen.setDashPattern({path.length() * animation, path.length()});
++            // a dash pattern is counted in pen widths
++            checkPen.setDashPattern({path.length() * animation / WaveOS::CheckmarkPen, path.length() / WaveOS::CheckmarkPen});
+             painter->setPen(checkPen);
+             painter->drawPath(path);
+             break;
+         case CheckPartial:
+-            painter->setPen(checkPen);
++            painter->setPen(dashPen);
+             painter->drawLine(dash);
+             break;
+         case CheckAnimated:
+@@ -974,6 +1162,7 @@ void Helper::renderCheckBox(QPainter *painter,
+         }
+         break;
+     }
++    painter->restore();
+ }
+ 
+ //______________________________________________________________________________
+@@ -985,29 +1174,17 @@ void Helper::renderRadioButtonBackground(QPainter *painter,
+                                          bool sunken,
+                                          qreal animation) const
+ {
+-    // setup painter
+-    painter->setRenderHint(QPainter::Antialiasing, true);
+-
+-    // WaveOS: a radio button as WaveOS draws one: a 16 circle with no outline, a wash of
+-    // grey while it is off and filled with the accent colour once on.
+-    QRectF frameRect(rect);
+-    frameRect.adjust(2, 2, -2, -2);
+-
+-    const QColor fill = neutalHighlight ? neutralText(palette) : palette.highlight().color();
+-
+-    painter->setPen(Qt::NoPen);
+-    painter->setBrush(sunken ? washColor(palette, 0.16, 0.22) : washColor(palette, 0.10, 0.13));
+-    painter->drawEllipse(frameRect);
+-
+-    if (state == RadioOff) {
+-        return;
+-    }
+-
+-    painter->setBrush(fill);
+-    if (state == RadioAnimated) {
+-        painter->setOpacity(animation);
+-    }
+-    painter->drawEllipse(frameRect);
++    // the circle is the indicator less its focus margins: 16
++    const qreal margin = Metrics::CheckBox_FocusMarginWidth;
++    const QRectF frameRect = rect.adjusted(margin, margin, -margin, -margin);
++    renderToggleBackground(painter,
++                           frameRect,
++                           palette,
++                           state != RadioOff,
++                           neutalHighlight,
++                           sunken,
++                           state == RadioAnimated ? animation : AnimationData::OpacityInvalid,
++                           0.5 * frameRect.width());
+ }
+ 
+ //______________________________________________________________________________
+@@ -1026,20 +1203,18 @@ void Helper::renderRadioButton(QPainter *painter,
+     Q_UNUSED(mouseOver)
+     Q_UNUSED(animationHover)
+ 
+-    // copy rect
+-    QRectF frameRect(rect);
+-    frameRect.adjust(1, 1, -1, -1);
+-
+-    // WaveOS: the dot is drawn on the accent colour, in the colour meant for that; it is 5.5
+-    // across in a circle of 16.
++    // WaveOS: the dot is the kit's: 4.8 across in a circle of 16, in the colour of the mark.
++    painter->save();
+     painter->setRenderHint(QPainter::Antialiasing, true);
+-    painter->setBrush(neutralHighlight ? palette.text() : palette.highlightedText());
++    painter->setBrush(toggleMarkColor(palette, neutralHighlight));
+     painter->setPen(Qt::NoPen);
++    if (palette.currentColorGroup() == QPalette::Disabled) {
++        painter->setOpacity(WaveOS::DisabledOpacity);
++    }
+ 
+-    const qreal radius = 2.75;
+-    const QPointF center = frameRect.center();
++    const qreal radius = 0.5 * WaveOS::Medium.radioDot;
++    const QPointF center = rect.center();
+ 
+-    // mark
+     switch (state) {
+     case RadioOn:
+         painter->drawEllipse(center, radius, radius);
+@@ -1052,6 +1227,7 @@ void Helper::renderRadioButton(QPainter *painter,
+     default:
+         break;
+     }
++    painter->restore();
+ }
+ 
+ //______________________________________________________________________________
+@@ -1155,35 +1331,45 @@ void Helper::renderSliderHandle(QPainter *painter, const QRectF &rect, const QCo
+     QRectF frameRect(rect);
+     frameRect.adjust(1, 1, -1, -1);
+ 
+-    // WaveOS: the knob is a capsule, round where the rect is square, with a soft shadow
+-    // under it that stays while it is held.
+-    Q_UNUSED(sunken)
++    // WaveOS: the knob is the kit's capsule (20 by 16, round where the rect is square) with
++    // its three shadows: blur 1 and blur 4 at 5%, and blur 44 at 10%. The widest cannot
++    // fit in the room the slider has, so the shadows are laid down as rings that fade
++    // out within a pixel or two of the knob. Held, the knob is clear glass: a faint fill
++    // with its rim.
+     const qreal radius = 0.5 * qMin(frameRect.width(), frameRect.height());
++    painter->setPen(Qt::NoPen);
+     if (shadow.isValid()) {
+-        painter->setPen(Qt::NoPen);
+-        painter->setBrush(alphaColor(shadow, 0.5));
+-        painter->drawRoundedRect(frameRect.adjusted(-1, 0, 1, 2), radius + 1, radius + 1);
+-        painter->drawRoundedRect(frameRect.adjusted(-0.5, 0, 0.5, 1), radius + 0.5, radius + 0.5);
++        painter->setBrush(alphaColor(shadow, WaveOS::KnobShadowFarAlpha / 3));
++        painter->drawRoundedRect(frameRect.adjusted(-1.5, -1, 1.5, 2), radius + 1.5, radius + 1.5);
++        painter->setBrush(alphaColor(shadow, WaveOS::KnobShadowMidAlpha));
++        painter->drawRoundedRect(frameRect.adjusted(-1, -0.5, 1, 1.5), radius + 1, radius + 1);
++        painter->setBrush(alphaColor(shadow, WaveOS::KnobShadowNearAlpha + WaveOS::KnobShadowMidAlpha));
++        painter->drawRoundedRect(frameRect.adjusted(-0.5, -0.25, 0.5, 0.75), radius + 0.5, radius + 0.5);
+     }
+ 
+     // set pen
+     if (outline.isValid()) {
+         painter->setPen(QPen(outline, PenWidth::Frame));
+         frameRect = strokedRect(frameRect);
+-
+     } else {
+         painter->setPen(Qt::NoPen);
+     }
+ 
+     // set brush
+     if (color.isValid()) {
+-        painter->setBrush(color);
++        painter->setBrush(sunken ? alphaColor(color, 0.55) : color);
+     } else {
+         painter->setBrush(Qt::NoBrush);
+     }
+ 
+     // render
+     painter->drawRoundedRect(frameRect, radius, radius);
++
++    if (sunken && !outline.isValid()) {
++        painter->setBrush(Qt::NoBrush);
++        painter->setPen(QPen(QColor::fromRgbF(1, 1, 1, 0.9), PenWidth::Frame));
++        painter->drawRoundedRect(strokedRect(frameRect), radius - 0.5, radius - 0.5);
++    }
+ }
+ 
+ //______________________________________________________________________________
+diff --git a/kstyle/breezehelper.h b/kstyle/breezehelper.h
+index 38e15baf..197322c3 100644
+--- a/kstyle/breezehelper.h
++++ b/kstyle/breezehelper.h
+@@ -9,9 +9,11 @@
+ #include "breeze.h"
+ #include "breezeanimationdata.h"
+ #include "breezemetrics.h"
++#include "breezewaveos.h"
+ #include "breezesettings.h"
+ #include "config-breeze.h"
+ 
++#include <KColorUtils>
+ #include <KConfigWatcher>
+ #include <KSharedConfig>
+ #include <KStatefulBrush>
+@@ -113,6 +115,41 @@ public:
+         return isDark(palette) ? QColor::fromRgbF(1, 1, 1, darkAlpha) : QColor::fromRgbF(0, 0, 0, lightAlpha);
+     }
+ 
++    //* WaveOS: one of the kit's "Black" layers (breezewaveos.h), for the look the palette is in
++    QColor fillColor(const QPalette &palette, const WaveOS::Fill &fill) const
++    {
++        return washColor(palette, fill.light, fill.dark);
++    }
++
++    //* WaveOS: the accent colour with the kit's held-down shade over it
++    QColor accentClickedColor(const QColor &accent) const
++    {
++        return KColorUtils::mix(accent, Qt::black, WaveOS::AccentClickedShade);
++    }
++
++    //* WaveOS: the kit's focus ring: two rings of the accent colour just outside rect, which
++    //* has the given corner radius
++    void renderFocusRing(QPainter *, const QRectF &rect, qreal radius, const QColor &accent, qreal opacity = 1.0) const;
++
++    //* WaveOS: the box (or circle, by its radius) of a checkbox or radio button
++    void renderToggleBackground(QPainter *, const QRectF &rect, const QPalette &, bool on, bool neutralHighlight, bool sunken, qreal animation, qreal radius) const;
++
++    //* WaveOS: the colour of the mark in a checkbox or radio button that is on
++    QColor toggleMarkColor(const QPalette &, bool neutralHighlight) const;
++
++    //* WaveOS: a text field as the kit draws one; focus is the strength of its focus ring
++    void renderTextField(QPainter *, const QRectF &rect, const QPalette &, bool enabled, bool neutral, qreal focus, qreal radius) const;
++
++    //* WaveOS: the magnifying glass of a search field, in the given square
++    void renderMagnifyingGlass(QPainter *, const QRectF &rect, const QColor &) const;
++
++    //* WaveOS: a chevron (an open arrowhead with round ends) about centre, as the kit's
++    //* pop-up buttons, steppers and column headers draw theirs
++    void renderChevron(QPainter *, const QPointF &centre, const QColor &, ArrowOrientation, qreal halfWidth, qreal height, qreal penWidth = WaveOS::PopupChevronPen) const;
++
++    //* WaveOS: a capsule of Liquid Wave, as a toolbar item is drawn in WaveOS 26
++    void renderGlassCapsule(QPainter *, const QRectF &rect, const QPalette &palette, bool pressed, bool enabled) const;
++
+     //* shadow
+     QColor shadowColor([[maybe_unused]] const QPalette &palette, qreal opacity = 0.125) const
+     {
+@@ -402,10 +439,12 @@ public:
+ 
+     static Qt::Edges menuSeamlessEdges(const QWidget *);
+ 
+-protected:
+     //* return rounded path in a given rect, with only selected corners rounded, and for a given radius
++    //* WaveOS: public, for the segments of a segmented control and the rows of a list
+     QPainterPath roundedPath(const QRectF &, Corners, qreal) const;
+ 
++protected:
++
+ private:
+     //* configuration
+     KSharedConfig::Ptr _config;
+diff --git a/kstyle/breezemetrics.h b/kstyle/breezemetrics.h
+index 8a4aafb6..47f0abc2 100644
+--- a/kstyle/breezemetrics.h
++++ b/kstyle/breezemetrics.h
+@@ -7,6 +7,8 @@
+ 
+ #pragma once
+ 
++#include "breezewaveos.h"
++
+ #include <QtGlobal>
+ 
+ namespace Breeze
+@@ -48,8 +50,9 @@ struct Metrics {
+     static constexpr int Layout_DefaultSpacing = 6;
+ 
+     // line editors
+-    // WaveOS: a text field is 26 tall around a line of the system font, as WaveOS has it.
+-    static constexpr int LineEdit_FrameWidth = 4;
++    // WaveOS: a text field is 24 tall (the kit's Medium) round a line of the system font.
++    // Its text stands further in from the sides than the frame (lineEditContentsRect).
++    static constexpr int LineEdit_FrameWidth = 2;
+ 
+     // menu items
+     static constexpr int Menu_FrameWidth = 0;
+@@ -80,8 +83,9 @@ struct Metrics {
+     // combobox
+     // WaveOS: a pop-up button is the height of a push button, 24.
+     static constexpr int ComboBox_FrameWidth = 2;
+-    // The room between a pop-up button's left edge and its text, over the frame width.
+-    static constexpr int ComboBox_TextMargin = 6;
++    // The room between a pop-up button's left edge and its text, over the frame width:
++    // the kit's Popup/Inset - Left of 12.
++    static constexpr int ComboBox_TextMargin = WaveOS::Medium.popupInset - ComboBox_FrameWidth;
+ 
+     // spinbox
+     static constexpr int SpinBox_FrameWidth = LineEdit_FrameWidth;
+@@ -99,7 +103,8 @@ struct Metrics {
+     static constexpr int Button_CapsuleHeight = 28;
+     // Room above and below the words, and beside them, inside the frame margins.
+     static constexpr int Button_MarginHeight = 1;
+-    static constexpr int Button_TextMarginWidth = 10;
++    // The kit's Button/Padding - Horizontal of 16, less the frame margin.
++    static constexpr int Button_TextMarginWidth = WaveOS::Medium.buttonPadding - Frame_FrameWidth;
+     static constexpr int Button_ItemSpacing = 4;
+ 
+     // tool buttons
+@@ -113,20 +118,22 @@ struct Metrics {
+     // checkboxes and radio buttons
+     static constexpr int CheckBox_Size = 20;
+     static constexpr int CheckBox_FocusMarginWidth = 2;
+-    static constexpr int CheckBox_ItemSpacing = 4;
+-    // WaveOS: the box drawn is 16 (the size less the focus margins), its corners 4.5.
+-    static constexpr qreal CheckBox_Radius = 4.5;
++    // WaveOS: the label stands 3 from the box (the kit's Radio Button/Spacing), and the box
++    // is drawn 2 in from the indicator's edge.
++    static constexpr int CheckBox_ItemSpacing = WaveOS::ToggleLabelSpacing - CheckBox_FocusMarginWidth;
++    // WaveOS: the box drawn is 16 (the size less the focus margins), its corners 5.5.
++    static constexpr qreal CheckBox_Radius = WaveOS::Medium.checkboxRadius;
+ 
+     // menubar items
+     static constexpr int MenuBarItem_MarginWidth = 10;
+     static constexpr int MenuBarItem_MarginHeight = 6;
+ 
+     // scrollbars
+-    // WaveOS: a thin scroll bar as WaveOS draws one: a 7 wide bar with round ends in a
+-    // 14 wide lane, 11 wide while the pointer is on it.
+-    static constexpr int ScrollBar_Extend = 14;
+-    static constexpr int ScrollBar_SliderWidth = 7;
+-    static constexpr int ScrollBar_HoverSliderWidth = 11;
++    // WaveOS: the kit's thin scroll bar: a 6 wide bar with round ends in a 12 wide lane,
++    // 8 wide while the pointer is on it.
++    static constexpr int ScrollBar_Extend = WaveOS::ScrollLane;
++    static constexpr int ScrollBar_SliderWidth = WaveOS::ScrollThumb;
++    static constexpr int ScrollBar_HoverSliderWidth = WaveOS::ScrollThumbHover;
+     static constexpr int ScrollBar_MinSliderHeight = 36;
+     static constexpr int ScrollBar_NoButtonHeight = 3;
+     static constexpr int ScrollBar_SingleButtonHeight = ScrollBar_Extend;
+@@ -139,25 +146,29 @@ struct Metrics {
+     static constexpr int ToolBar_SeparatorWidth = 8;
+     static constexpr int ToolBar_ExtensionWidth = 20;
+     static constexpr int ToolBar_ItemMargin = 6;
+-    static constexpr int ToolBar_ItemSpacing = 0;
++    // WaveOS: toolbar items are capsules of glass, apart from one another.
++    static constexpr int ToolBar_ItemSpacing = WaveOS::ToolBarItemSpacing;
+     static constexpr int ToolBar_SeparatorVerticalMargin = 2;
+ 
+     // progressbars
+     static constexpr int ProgressBar_BusyIndicatorSize = 14;
+-    static constexpr int ProgressBar_Thickness = 6;
++    // WaveOS: the kit's Medium progress bar is 10 thick.
++    static constexpr int ProgressBar_Thickness = WaveOS::ProgressMedium;
+     static constexpr int ProgressBar_ItemSpacing = 4;
+ 
+     // mdi title bar
+     static constexpr int TitleBar_MarginWidth = 4;
+ 
+     // sliders
+-    static constexpr int Slider_TickLength = 8;
++    // WaveOS: the kit's ticks are dots of 2, 2 off the track.
++    static constexpr int Slider_TickLength = int(WaveOS::TickSize);
+     static constexpr int Slider_TickMarginWidth = 2;
+-    static constexpr int Slider_GrooveThickness = 6;
+-    // WaveOS: the knob is longer than it is tall, a capsule of 24 by 20 as WaveOS's is,
+-    // drawn with a margin of 1 round it.
+-    static constexpr int Slider_ControlThickness = 22;
+-    static constexpr int Slider_ControlLength = 26;
++    // WaveOS: the kit's track is 4 thick.
++    static constexpr int Slider_GrooveThickness = int(WaveOS::TrackThickness);
++    // WaveOS: the knob is longer than it is tall, the kit's capsule of 20 by 16, drawn with
++    // a margin of 1 round it.
++    static constexpr int Slider_ControlThickness = WaveOS::Medium.knobHeight + 2;
++    static constexpr int Slider_ControlLength = WaveOS::Medium.knobWidth + 2;
+ 
+     // tabbar
+     static constexpr int TabBar_TabMarginHeight = 4;
+@@ -179,10 +190,13 @@ struct Metrics {
+     static constexpr int ToolBox_TabMarginWidth = 8;
+ 
+     // tooltips
+-    static constexpr int ToolTip_FrameWidth = 3;
++    // WaveOS: the words of a tooltip stand 3 from its top and bottom (the kit's Tooltip);
++    // the rest of the 6 at its sides is added when the tooltip is polished.
++    static constexpr int ToolTip_FrameWidth = WaveOS::TooltipMarginTop;
+ 
+     // list headers
+-    static constexpr int Header_MarginWidth = 6;
++    // WaveOS: the kit's column header puts its label 8 from the column's start.
++    static constexpr int Header_MarginWidth = WaveOS::HeaderLabelInset;
+     static constexpr int Header_ItemSpacing = 4;
+     static constexpr int Header_ArrowSize = ArrowSize;
+ 
+diff --git a/kstyle/breezewaveos.h b/kstyle/breezewaveos.h
+new file mode 100644
+index 00000000..259b2a1c
+--- /dev/null
++++ b/kstyle/breezewaveos.h
+@@ -0,0 +1,215 @@
++/*
++ * SPDX-FileCopyrightText: 2026 WaveOS
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#pragma once
++
++// WaveOS: the numbers of the WaveOS design kit in Figma that the style draws its controls to,
++// all in one place. They are read off the kit as decoded (its Sizes collection, its
++// Appearance colours and the layers of each control), in px at 1x, for the kit's
++// Medium size, which is the size Qt draws at; where Qt asks for a small control the
++// Small column is used.
++//
++// This header stands in for shared/design/tokens.h, which is generated from the same
++// kit. Once that header is shipped with the build, these constants should be defined
++// from it and nothing else here need change.
++//
++// Colours: the kit shades its controls with layers of black at a given strength over
++// whatever lies behind them ("Fills"). The strengths below are those of the light look.
++// The kit leaves its dark values unset (its dark Tint and Destructive Red are plain
++// black), so the dark look takes white at the strength of the kit's own dark Fills
++// step for the same layer, given here beside each one. Colours that carry meaning (the
++// accent, text) come from the colour scheme through the palette, so that the accent
++// and high-contrast schemes keep working.
++
++#include <QtGlobal>
++
++namespace Breeze
++{
++namespace WaveOS
++{
++//* one strength of a "Black" layer: in the light look, and in the dark look (as white)
++struct Fill {
++    qreal light;
++    qreal dark;
++};
++
++//* the kit's Sizes collection, for the sizes Qt can ask for
++struct ControlSize {
++    int height; // Global/Height
++    int radius; // Global/Radius, Button/Radius
++    int buttonPadding; // Button/Padding - Horizontal
++    qreal checkbox; // Checkboxes/Width, Radio Button/Width
++    qreal checkboxRadius; // Checkboxes/Radius
++    qreal radioDot; // Radio Button/Width - Dot
++    int popupInset; // Popup/Inset - Left
++    int comboButtonWidth; // Combo Button/Width - Button
++    qreal comboButtonRadius; // Combo Button/Radius - Button
++    int stepperWidth; // Stepper/Width
++    int stepperSeparator; // Stepper/Width - Separator
++    int segmentMargin; // Segmented Control/Margins
++    int segmentSeparator; // Segmented Control/Height - Separator
++    int knobWidth; // Slider/Knob/Width
++    int knobHeight; // Slider/Knob/Height
++    int fieldInsetLeft; // Fields/Inset - Left
++    int fieldInsetRight; // Fields/Inset - Right
++};
++
++static constexpr ControlSize Medium{24, 6, 16, 16, 5.5, 4.8, 12, 24, 4.5, 20, 14, 10, 14, 20, 16, 8, 4};
++static constexpr ControlSize Small{20, 5, 10, 14, 4.5, 4.8, 10, 20, 3.5, 17, 11, 8, 12, 18, 14, 6, 2};
++static constexpr ControlSize Mini{16, 4, 7, 12, 3.5, 4, 7, 16, 2.5, 13, 9, 6, 10, 16, 12, 6, 2};
++
++// Push buttons and the like are capsules from the Large size (28) up, as long as they
++// are not so tall as to be a big square tool button.
++static constexpr int ButtonCapsuleHeight = 28;
++static constexpr int ButtonCapsuleMaxHeight = 40;
++
++//* the size a control of the given height is drawn at: Qt's widgets come in whatever
++//* height their font and layout give them, so the nearest of the kit's sizes is taken
++constexpr const ControlSize &sizeForHeight(qreal height)
++{
++    return height <= Mini.height + 1 ? Mini : height <= Small.height + 1 ? Small : Medium;
++}
++
++//* the corners of a control of the given height: those of its size, or a capsule from
++//* the Large size up (Button/Radius is 1000 there), short of a big square tool button
++constexpr qreal radiusForHeight(qreal height)
++{
++    return (height >= ButtonCapsuleHeight && height <= ButtonCapsuleMaxHeight) ? height / 2 : qMin<qreal>(sizeForHeight(height).radius, height / 2);
++}
++
++// Control backgrounds (_Control Backgrounds, Context = Content Area): a push button,
++// pop-up button, checkbox, radio button, stepper half, segmented control and the
++// empty part of a slider or progress bar lie on FillIdle; held down they lie on
++// FillClicked. A disabled control is drawn at DisabledOpacity.
++static constexpr Fill FillIdle{0.05, 0.10};
++static constexpr Fill FillClicked{0.15, 0.20};
++// A checkbox or radio button that is on, held down: the kit's "On, Clicked" layer.
++static constexpr Fill FillOnClicked{0.13, 0.18};
++// A push button that is on (a toggle that is checked), and the same held down.
++static constexpr Fill FillCheckedIdle{0.13, 0.18};
++static constexpr Fill FillCheckedClicked{0.20, 0.25};
++static constexpr qreal DisabledOpacity = 0.5;
++// Over the accent colour, a held-down control darkens by this much black.
++static constexpr qreal AccentClickedShade = 0.15;
++
++// Text fields, search fields and the field of a combo box: an opaque fill (the
++// palette's Base) inside a hairline drawn just outside it.
++static constexpr Fill FieldBorder{0.08, 0.14};
++static constexpr Fill FieldBorderDisabled{0.04, 0.08};
++// In the dark look a field is this much lighter than its Base, as WaveOS draws it.
++static constexpr qreal FieldDarkLift = 0.05;
++// The focus ring round a field or a control the keyboard is on: two rings of the
++// accent colour drawn outside the control, a thick faint one and a thin stronger one.
++static constexpr qreal FocusRingThick = 3.5;
++static constexpr qreal FocusRingThickAlpha = 0.25;
++static constexpr qreal FocusRingThin = 1;
++static constexpr qreal FocusRingThinAlpha = 0.15;
++// The left margin of a search field's text, past its magnifying glass.
++static constexpr int SearchTextInset = 26;
++static constexpr int SearchGlyphSize = 13;
++
++// Pop-up and pull-down buttons: the double chevron (or a single one for a pull-down)
++// sits in a box as wide as the button is tall, 8 from the words.
++static constexpr int PopupChevronGap = 8;
++static constexpr qreal PopupChevronHalfWidth = 3;
++static constexpr qreal PopupChevronHeight = 3;
++static constexpr qreal PopupChevronSpacing = 2.25;
++static constexpr qreal PopupChevronPen = 1.5;
++// The button at the end of a combo box is set in from the field by this much.
++static constexpr int ComboButtonInset = 2;
++
++// Steppers stand 4 apart from their field, in two halves split by a short line.
++static constexpr int StepperGap = 4;
++static constexpr Fill StepperSeparator{0.12, 0.16};
++static constexpr qreal StepperChevronHalfWidth = 3;
++static constexpr qreal StepperChevronHeight = 2;
++
++// Checkboxes and radio buttons: the mark is the kit's checkmark (9.31 by 8.93 in a box
++// of 16), the dash of a mixed one 6.5 by 2. The label is 3 from the box.
++static constexpr qreal CheckmarkPen = 1.8;
++static constexpr qreal DashWidth = 6.5;
++static constexpr qreal DashHeight = 2;
++static constexpr int ToggleLabelSpacing = 3;
++
++// Sliders: a track 4 thick with round ends, filled with the accent colour up to the
++// knob, and a knob of 20 by 16, white, with three soft shadows.
++static constexpr qreal TrackThickness = 4;
++static constexpr qreal KnobShadowNearBlur = 1;
++static constexpr qreal KnobShadowNearAlpha = 0.05;
++static constexpr qreal KnobShadowMidBlur = 4;
++static constexpr qreal KnobShadowMidAlpha = 0.05;
++static constexpr qreal KnobShadowFarAlpha = 0.10;
++// The tick marks of a ticked slider: dots of 2, black at 10%.
++static constexpr qreal TickSize = 2;
++static constexpr qreal TickAlpha = 0.10;
++// In the dark look the knob is not pure white, as in WaveOS.
++static constexpr int KnobDarkGrey = 230;
++
++// Progress bars: Medium is 10 thick, Small 6; empty part FillIdle, done part accent.
++static constexpr int ProgressMedium = 10;
++static constexpr int ProgressSmall = 6;
++
++// Scroll bars: a thumb of 6 with round ends, 3 in from the edges of a lane of 12,
++// black at 15%. It has no groove and no arrows. Under the pointer it widens to 8.
++static constexpr int ScrollLane = 12;
++static constexpr int ScrollThumb = 6;
++static constexpr int ScrollThumbHover = 8;
++static constexpr int ScrollInset = 3;
++static constexpr Fill ScrollThumbFill{0.15, 0.30};
++static constexpr Fill ScrollThumbHeld{0.30, 0.45};
++
++// Segmented controls, which tab bars are drawn as: a track of FillIdle 24 tall with
++// corners of 6; the chosen segment filled with the accent colour, words white; 10 to
++// either side of the words, and a line of 1 by 14 between two segments neither of
++// which is chosen.
++static constexpr Fill SegmentSeparator{0.15, 0.20};
++
++// Group boxes and the pane under a tab bar: corners of 12, a faint fill.
++static constexpr int GroupBoxRadius = 12;
++static constexpr Fill GroupBoxFill{0.03, 0.03};
++
++// Menus (see breezemetrics.h for the rest, which menus.patch set): the separator is a
++// line of black at 10%, 11 in from the menu's edge; a section header is bold 10 in the
++// secondary label colour.
++static constexpr Fill MenuSeparator{0.10, 0.12};
++
++// Tooltips: a small card of Material - Controls/Tooltip over a blur, 18 tall with
++// 6 to either side of the words; corners of 1 in the kit. Shadow 0,1 blur 3 at 20%.
++static constexpr qreal TooltipRadius = 1;
++static constexpr qreal TooltipShadowAlpha = 0.20;
++static constexpr int TooltipMarginWidth = 6;
++static constexpr int TooltipMarginTop = 3;
++static constexpr int TooltipMarginBottom = 2;
++
++// Column headers: 28 tall, the label in the secondary label colour, bold and in the
++// primary colour for the column sorted by; a hairline of 5% under them and one of
++// 10% between columns; the sort chevron 9 high, 6 from the right end.
++static constexpr int HeaderHeight = 28;
++static constexpr Fill HeaderLine{0.05, 0.10};
++static constexpr Fill HeaderSeparator{0.10, 0.14};
++static constexpr int HeaderLabelInset = 8;
++static constexpr int HeaderArrowInset = 6;
++
++// Lists, trees and sidebars: the chosen row is a rounded bar (corners of 8) set 10 in
++// from the view's edges; the accent colour while the view has the keyboard, black at
++// 14% while it does not. A sidebar's chosen row is black at 11% whether or not.
++static constexpr int SelectionRadius = 8;
++static constexpr int SelectionInset = 10;
++static constexpr Fill SelectionInactive{0.14, 0.18};
++static constexpr Fill SidebarSelection{0.11, 0.16};
++
++// Toolbar items: each is a capsule of Liquid Wave: a pale fill with a lit rim and
++// a soft shadow 8 below it (blur 40, black at 12%). Held down or checked, the item's
++// inside darkens by the kit's Fills - Vibrant/Secondary (about black 10%).
++static constexpr qreal GlassLightFill = 0.72; // white
++static constexpr qreal GlassDarkFill = 0.10; // white, over the dark window
++static constexpr qreal GlassRimLight = 0.85;
++static constexpr qreal GlassRimDark = 0.18;
++static constexpr qreal GlassShadowAlpha = 0.12;
++static constexpr Fill GlassPressed{0.10, 0.12};
++static constexpr int ToolBarItemSpacing = 8;
++} // namespace WaveOS
++} // namespace Breeze
+diff --git a/kstyle/breezestyle.cpp b/kstyle/breezestyle.cpp
+index ce2c021e..98d86858 100644
+--- a/kstyle/breezestyle.cpp
++++ b/kstyle/breezestyle.cpp
+@@ -454,6 +454,14 @@ void Style::polish(QWidget *widget)
+     } else if (widget->inherits("QTipLabel")) {
+         setTranslucentBackground(widget);
+ 
++        // WaveOS: the kit's tooltip has 6 to either side of its words (the frame width gives
++        // the 3 above and below), and lies over a blur of what is behind it.
++        const int side = WaveOS::TooltipMarginWidth - Metrics::ToolTip_FrameWidth;
++        widget->setContentsMargins(side, 0, side, 0);
++        if (_helper->hasAlphaChannel(widget)) {
++            _blurHelper->registerWidget(widget);
++        }
++
+     } else if (widget->inherits("KMultiTabBar")) {
+         enum class Position {
+             Left,
+@@ -845,13 +853,16 @@ int Style::pixelMetric(PixelMetric metric, const QStyleOption *option, const QWi
+     case PM_TabBarTabShiftHorizontal:
+         return 0;
+     case PM_TabBarTabOverlap:
+-        return Metrics::TabBar_TabOverlap;
++        // WaveOS: the segments of a segmented control meet without overlapping.
++        return isSegmentedTabBar(option, widget) ? 0 : Metrics::TabBar_TabOverlap;
+     case PM_TabBarBaseOverlap:
+         return Metrics::TabBar_BaseOverlap;
+     case PM_TabBarTabHSpace:
+-        return 2 * Metrics::TabBar_TabMarginWidth;
++        // WaveOS: a segment has the kit's 10 to either side of its words
++        return isSegmentedTabBar(option, widget) ? 2 * WaveOS::Medium.segmentMargin : 2 * Metrics::TabBar_TabMarginWidth;
+     case PM_TabBarTabVSpace:
+-        return 2 * Metrics::TabBar_TabMarginHeight;
++        // and is no taller than a regular control
++        return isSegmentedTabBar(option, widget) ? 2 : 2 * Metrics::TabBar_TabMarginHeight;
+     case PM_TabCloseIndicatorWidth:
+     case PM_TabCloseIndicatorHeight:
+         return pixelMetric(PM_SmallIconSize, option, widget);
+@@ -974,6 +985,10 @@ int Style::styleHint(StyleHint hint, const QStyleOption *option, const QWidget *
+     case SH_GroupBox_TextLabelVerticalAlignment:
+         return Qt::AlignVCenter;
+     case SH_TabBar_Alignment:
++        // WaveOS: the segmented control of a tab view stands in the middle, as in WaveOS.
++        if (isSegmentedTabBar(option, widget)) {
++            return Qt::AlignCenter;
++        }
+         return StyleConfigData::tabBarDrawCenteredTabs() ? Qt::AlignCenter : Qt::AlignLeft;
+     case SH_ToolBox_SelectedPageTitleBold:
+         return false;
+@@ -1499,6 +1514,12 @@ void Style::drawControl(ControlElement element, const QStyleOption *option, QPai
+         case QStyle::CE_Splitter:
+             fcn = &Style::drawSplitterControl;
+             break;
++        case CE_HeaderLabel:
++            fcn = &Style::drawHeaderLabelControl;
++            break;
++        case CE_ItemViewItem:
++            fcn = &Style::drawItemViewItemControl;
++            break;
+ 
+         // fallback
+         default:
+@@ -2215,7 +2236,12 @@ QRect Style::lineEditContentsRect(const QStyleOption *option, const QWidget *wid
+     // take out margins if there is enough room
+     const int frameWidth(pixelMetric(PM_DefaultFrameWidth, option, widget));
+     if (rect.height() >= option->fontMetrics.height() + 2 * frameWidth) {
+-        return insideMargin(rect, frameWidth);
++        // WaveOS: the kit sets a field's text 8 from its left end and 4 from its right (a
++        // search field's 26 from its left, past the magnifying glass). QLineEdit adds 2 of
++        // its own on either side.
++        const int left = (isSearchField(widget) ? WaveOS::SearchTextInset : WaveOS::Medium.fieldInsetLeft) - frameWidth - 2;
++        const int right = qMax(0, WaveOS::Medium.fieldInsetRight - frameWidth - 2);
++        return visualRect(option, insideMargin(rect, frameWidth).adjusted(qMax(0, left), 0, -right, 0));
+     } else {
+         return rect;
+     }
+@@ -2393,7 +2419,8 @@ QRect Style::headerArrowRect(const QStyleOption *option, const QWidget *) const
+         return QRect();
+     }
+ 
+-    auto arrowRect(insideMargin(option->rect, Metrics::Header_MarginWidth));
++    // WaveOS: the kit's sort chevron stands 6 from the column's end.
++    auto arrowRect(insideMargin(option->rect, WaveOS::HeaderArrowInset, Metrics::Header_MarginWidth));
+     arrowRect.setLeft(arrowRect.right() - Metrics::Header_ArrowSize + 1);
+ 
+     return visualRect(option, arrowRect);
+@@ -2958,6 +2985,15 @@ QRect Style::comboBoxSubControlRect(const QStyleOptionComplex *option, SubContro
+         return rect;
+ 
+     case SC_ComboBoxArrow: {
++        // WaveOS: the button of a combo box is the kit's 24 by 20, set 2 in from the end of
++        // its field, with corners of 4.5.
++        if (editable && !flat) {
++            const int inset = WaveOS::ComboButtonInset;
++            const int width = WaveOS::Medium.comboButtonWidth;
++            const QRect buttonRect(rect.right() - inset - width + 1, rect.top() + inset, width, rect.height() - 2 * inset);
++            return visualRect(option, buttonRect);
++        }
++
+         // take out frame width
+         if (!flat) {
+             rect = insideMargin(rect, Metrics::Frame_FrameWidth);
+@@ -2979,6 +3015,14 @@ QRect Style::comboBoxSubControlRect(const QStyleOptionComplex *option, SubContro
+             labelRect.adjust(frameWidth + (editable ? 0 : int(Metrics::ComboBox_TextMargin)), frameWidth, 0, -frameWidth);
+         }
+ 
++        // WaveOS: the field of a combo box runs to its button, its text 8 from its left end
++        // as a text field's is (the line edit in it adds 2 of its own).
++        if (editable && !flat) {
++            const int left = WaveOS::Medium.fieldInsetLeft - 2;
++            const int right = rect.right() - WaveOS::ComboButtonInset - WaveOS::Medium.comboButtonWidth;
++            labelRect = QRect(rect.left() + left, rect.top() + frameWidth, right - rect.left() - left, rect.height() - 2 * frameWidth);
++        }
++
+         return visualRect(option, labelRect);
+     }
+ 
+@@ -3008,6 +3052,18 @@ QRect Style::spinBoxSubControlRect(const QStyleOptionComplex *option, SubControl
+ 
+     case SC_SpinBoxUp:
+     case SC_SpinBoxDown: {
++        // WaveOS: the kit's stepper stands outside its field (Stepper/Outside Field): 20 wide
++        // and as tall as the field, its halves the up and down buttons.
++        if (!flat) {
++            const int width = WaveOS::Medium.stepperWidth;
++            const int half = rect.height() / 2;
++            QRect stepRect(rect.right() - width + 1, rect.top(), width, half);
++            if (subControl == SC_SpinBoxDown) {
++                stepRect = QRect(rect.right() - width + 1, rect.top() + half, width, rect.height() - half);
++            }
++            return visualRect(option, stepRect);
++        }
++
+         // take out frame width
+         if (!flat && rect.height() >= 2 * Metrics::Frame_FrameWidth + Metrics::SpinBox_ArrowButtonWidth) {
+             rect = insideMargin(rect, Metrics::Frame_FrameWidth);
+@@ -3040,6 +3096,12 @@ QRect Style::spinBoxSubControlRect(const QStyleOptionComplex *option, SubControl
+             labelRect.adjust(frameWidth, frameWidth, showButtons ? 0 : -frameWidth, -frameWidth);
+         }
+ 
++        // WaveOS: the field stops 4 short of the stepper, and its text stands 8 from its left
++        // end as a text field's does (the line edit in it adds 2 of its own).
++        if (!flat) {
++            labelRect = spinBoxFieldRect(spinBoxOption).adjusted(WaveOS::Medium.fieldInsetLeft - 2, frameWidth, -frameWidth, -frameWidth);
++        }
++
+         return visualRect(option, labelRect);
+     }
+ 
+@@ -3341,9 +3403,13 @@ QSize Style::comboBoxSizeFromContents(const QStyleOption *option, const QSize &c
+     size.rwidth() += Metrics::MenuButton_IndicatorWidth + 2;
+     size.rwidth() += Metrics::Button_ItemSpacing;
+ 
+-    // WaveOS: the text of a pop-up button stands in from its left end.
++    // WaveOS: the text of a pop-up button stands in from its left end; the button of a
++    // combo box is wider than the arrow it replaces and its text stands in further.
+     if (!comboBoxOption->editable) {
+         size.rwidth() += Metrics::ComboBox_TextMargin;
++    } else {
++        size.rwidth() += WaveOS::Medium.comboButtonWidth + WaveOS::ComboButtonInset - Metrics::MenuButton_IndicatorWidth - 2;
++        size.rwidth() += WaveOS::Medium.fieldInsetLeft - 2 - frameWidth;
+     }
+ 
+     return size;
+@@ -3378,6 +3444,11 @@ QSize Style::spinBoxSizeFromContents(const QStyleOption *option, const QSize &co
+         size.rwidth() += Metrics::SpinBox_ArrowButtonWidth;
+     }
+ 
++    // WaveOS: the stepper stands 4 apart from the field, and the field's text further in.
++    if (!flat) {
++        size.rwidth() += (showButtons ? WaveOS::StepperGap + WaveOS::Medium.stepperWidth - Metrics::SpinBox_ArrowButtonWidth : 0) + WaveOS::Medium.fieldInsetLeft - 2 - frameWidth;
++    }
++
+     return size;
+ }
+ 
+@@ -3662,8 +3733,14 @@ QSize Style::menuItemSizeFromContents(const QStyleOption *option, const QSize &c
+         // If the menu item is a section, add width for text
+         // and make height the same as other menu items, plus extra top padding.
+         if (!menuItemOption->text.isEmpty()) {
++            // WaveOS: the kit's section header is bold, at 10 to the menu's 13.
+             auto font = menuItemOption->font;
+             font.setBold(true);
++            if (font.pointSizeF() > 0) {
++                font.setPointSizeF(font.pointSizeF() * 10.0 / 13.0);
++            } else if (font.pixelSize() > 0) {
++                font.setPixelSize(qRound(font.pixelSize() * 10.0 / 13.0));
++            }
+             QFontMetrics fm(font);
+             QRect textRect = fm.boundingRect({}, Qt::TextSingleLine | Qt::TextHideMnemonic,
+                                              menuItemOption->text);
+@@ -3799,6 +3876,18 @@ QSize Style::tabBarTabSizeFromContents(const QStyleOption *option, const QSize &
+         tabOption && tabOption->documentMode && tabBar && !tabBar->tabsClosable() && !tabBar->isMovable() && (tabBar->expanding() || verticalTabs);
+     const auto minHeight = isStatic ? Metrics::TabBar_StaticTabMinHeight : Metrics::TabBar_TabMinHeight;
+ 
++    // WaveOS: a segment is as wide as its words and their margins, and as tall as a
++    // regular control.
++    if (isSegmentedTabBar(option, widget)) {
++        QSize size(contentsSize);
++        if (verticalTabs) {
++            size.setWidth(qMax(size.width(), int(WaveOS::Medium.height)));
++        } else {
++            size.setHeight(qMax(size.height(), int(WaveOS::Medium.height)));
++        }
++        return size;
++    }
++
+     // calculate width increment for horizontal tabs
+     int widthIncrement = 0;
+     if (hasIcon && !(hasText || hasLeftButton || hasRightButton)) {
+@@ -3879,8 +3968,13 @@ QSize Style::headerSectionSizeFromContents(const QStyleOption *option, const QSi
+     }
+ 
+     // update contents size, add margins and return
++    // WaveOS: a column header is the kit's 28 tall, round a line of the system font.
+     const QSize size(contentsSize.expandedTo(QSize(contentsWidth, contentsHeight)));
+-    return expandSize(size, Metrics::Header_MarginWidth);
++    QSize expanded(expandSize(size, Metrics::Header_MarginWidth, 4));
++    if (horizontal) {
++        expanded.setHeight(qMax(expanded.height(), int(WaveOS::HeaderHeight)));
++    }
++    return expanded;
+ }
+ 
+ //______________________________________________________________
+@@ -4049,42 +4143,30 @@ bool Style::drawFrameLineEditPrimitive(const QStyleOption *option, QPainter *pai
+         const AnimationMode mode(_animations->inputWidgetEngine().frameAnimationMode(widget));
+         const qreal opacity(_animations->inputWidgetEngine().frameOpacity(widget));
+ 
+-        // render
+-        // WaveOS: a text field as WaveOS draws one: a field with round corners and a faint
+-        // edge that does not change under the pointer, and, while the keyboard is in
+-        // it, a ring of the accent colour at half strength. The ring comes in as on
+-        // WaveOS, wide and faint at first, drawing in to its 3 as it reaches full strength.
+-        const auto &background = palette.color(QPalette::Base);
++        // WaveOS: a text field as the kit draws one (Helper::renderTextField); a search field
++        // is a capsule with a magnifying glass at its start. The focus ring comes in over
++        // the style's animation time.
+         const bool neutral(hasHighlightNeutral(widget, option, mouseOver, hasFocus));
++        const bool search(isSearchField(widget));
+         const QRectF frameRect(rect);
+-        const qreal radius(Metrics::Frame_FrameRadius);
+-
+-        painter->save();
+-        painter->setRenderHint(QPainter::Antialiasing);
+-        painter->setPen(Qt::NoPen);
+-        painter->setBrush(background);
+-        painter->drawRoundedRect(frameRect, radius, radius);
+-        if (_helper->isDark(palette)) {
+-            // in the dark look a field is a step lighter than what it is on
+-            painter->setBrush(_helper->washColor(palette, 0, 0.06));
+-            painter->drawRoundedRect(frameRect, radius, radius);
+-        }
+-
+-        painter->setBrush(Qt::NoBrush);
+-        painter->setPen(QPen(neutral ? _helper->neutralText(palette) : _helper->washColor(palette, 0.12, 0.14), PenWidth::Frame));
+-        painter->drawRoundedRect(_helper->strokedRect(frameRect), radius - 0.5, radius - 0.5);
++        const qreal radius = search ? 0.5 * frameRect.height() : WaveOS::radiusForHeight(frameRect.height());
+ 
+         qreal ringOpacity(hasFocus ? 1.0 : 0.0);
+         if (mode == AnimationFocus && opacity != AnimationData::OpacityInvalid) {
+             ringOpacity = opacity;
+         }
+-        if (ringOpacity > 0 && !neutral) {
+-            const qreal ring = 3.0 + 3.0 * (1.0 - ringOpacity);
+-            painter->setPen(QPen(_helper->alphaColor(_helper->focusColor(palette), 0.5 * ringOpacity), ring));
+-            const qreal ringRadius = qMax(radius - ring / 2, 0.0);
+-            painter->drawRoundedRect(frameRect.adjusted(ring / 2, ring / 2, -ring / 2, -ring / 2), ringRadius, ringRadius);
++        _helper->renderTextField(painter, frameRect, palette, enabled, neutral, ringOpacity, radius);
++
++        if (search) {
++            // the kit's magnifying glass: 13 high, 8 from the start, in the colour of
++            // the field's placeholder
++            const QColor glyphColor(palette.color(enabled ? QPalette::Active : QPalette::Disabled, QPalette::PlaceholderText));
++            const qreal size = WaveOS::SearchGlyphSize;
++            const qreal reach = WaveOS::Medium.fieldInsetLeft + 0.5 * size;
++            QRectF glyph(0, 0, size, size);
++            glyph.moveCenter(QPointF(option->direction == Qt::RightToLeft ? frameRect.right() - reach : frameRect.left() + reach, frameRect.center().y()));
++            _helper->renderMagnifyingGlass(painter, glyph, glyphColor);
+         }
+-        painter->restore();
+     }
+ 
+     return true;
+@@ -4179,13 +4261,14 @@ bool Style::drawFrameGroupBoxPrimitive(const QStyleOption *option, QPainter *pai
+      */
+ 
+     painter->setClipRegion(option->rect);
+-    // WaveOS: a box as WaveOS draws one: a faint wash with round corners and no outline.
++    // WaveOS: a box as the kit draws one (Group Box): a faint fill with corners of 12 and
++    // no outline.
+     Q_UNUSED(background)
+     Q_UNUSED(outline)
+     painter->setRenderHint(QPainter::Antialiasing);
+     painter->setPen(Qt::NoPen);
+-    painter->setBrush(_helper->washColor(palette, 0.03, 0.045));
+-    painter->drawRoundedRect(QRectF(option->rect), 10, 10);
++    painter->setBrush(_helper->fillColor(palette, WaveOS::GroupBoxFill));
++    painter->drawRoundedRect(QRectF(option->rect), WaveOS::GroupBoxRadius, WaveOS::GroupBoxRadius);
+ 
+     return true;
+ }
+@@ -4288,6 +4371,15 @@ bool Style::drawFrameTabWidgetPrimitive(const QStyleOption *option, QPainter *pa
+         break;
+     }
+ 
++    // WaveOS: the pane of a tab view is drawn as a box is (drawFrameGroupBoxPrimitive).
++    if (isSegmentedTabBar(option, widget)) {
++        painter->setRenderHint(QPainter::Antialiasing);
++        painter->setPen(Qt::NoPen);
++        painter->setBrush(_helper->fillColor(palette, WaveOS::GroupBoxFill));
++        painter->drawRoundedRect(QRectF(rect), WaveOS::GroupBoxRadius, WaveOS::GroupBoxRadius);
++        return true;
++    }
++
+     _helper->renderTabWidgetFrame(painter, rect, background, outline, corners);
+ 
+     return true;
+@@ -4304,6 +4396,11 @@ bool Style::drawFrameTabBarBasePrimitive(const QStyleOption *option, QPainter *p
+         return true;
+     }
+ 
++    // WaveOS: a segmented control has no line under it.
++    if (!tabOption->documentMode) {
++        return true;
++    }
++
+     // get rect, orientation, palette
+     const QRectF rect(option->rect);
+     const auto outline(_helper->frameOutlineColor(option->palette));
+@@ -4468,11 +4565,9 @@ bool Style::drawIndicatorHeaderArrowPrimitive(const QStyleOption *option, QPaint
+     const auto &rect(option->rect);
+     const auto &palette(option->palette);
+ 
+-    // define color and polygon for drawing arrow
+-    const auto color = _helper->arrowColor(palette, QPalette::ButtonText);
+-
+-    // render
+-    _helper->renderArrow(painter, rect, color, orientation);
++    // WaveOS: the kit's sort indicator is a small chevron in the secondary label colour.
++    const auto color = _helper->alphaColor(palette.color(QPalette::ButtonText), 0.5);
++    _helper->renderChevron(painter, QRectF(rect).center(), color, orientation, WaveOS::StepperChevronHalfWidth, WaveOS::StepperChevronHeight);
+ 
+     return true;
+ }
+@@ -4551,6 +4646,17 @@ bool Style::drawPanelButtonToolPrimitive(const QStyleOption *option, QPainter *p
+     bool flat = option->state & QStyle::State_AutoRaise;
+     bool hasNeutralHighlight = hasHighlightNeutral(widget, option);
+ 
++    // WaveOS: in a toolbar every item is a capsule of glass, as in WaveOS 26, whether or
++    // not the pointer is on it. It is set in from its rect so that its shadow shows.
++    if (widget && qobject_cast<const QToolBar *>(widget->parentWidget()) && !hasNeutralHighlight) {
++        const QRectF capsule = QRectF(option->rect).adjusted(1, 1, -1, -2);
++        _helper->renderGlassCapsule(painter, capsule, option->palette, enabled && (down || checked), enabled);
++        if (visualFocus && enabled) {
++            _helper->renderFocusRing(painter, capsule, 0.5 * qMin(capsule.width(), capsule.height()), option->palette.color(QPalette::Active, QPalette::Highlight));
++        }
++        return true;
++    }
++
+     // NOTE: Using focus animation for bg down because the pressed animation only works on press when enabled for buttons and not on release.
+     _animations->widgetStateEngine().updateState(widget, AnimationFocus, down && enabled);
+     // NOTE: Using hover animation for all pen animations to prevent flickering when closing the menu.
+@@ -4718,13 +4824,15 @@ bool Style::drawPanelTipLabelPrimitive(const QStyleOption *option, QPainter *pai
+     const auto outline(KColorUtils::mix(palette.color(QPalette::ToolTipBase), palette.color(QPalette::ToolTipText), _helper->frameIntensityBias()));
+     const bool hasAlpha(_helper->hasAlphaChannel(widget));
+ 
+-    // WaveOS: a tooltip is a small card, its corners far tighter than a menu's.
++    // WaveOS: a tooltip as the kit draws one (Tooltip): a small card of translucent
++    // material (#F6F6F6 at 72% in the light look) over a blur, with the kit's tight
++    // corners and no outline; its shadow is the shadow helper's.
+     if (hasAlpha) {
+         painter->save();
+         painter->setRenderHint(QPainter::Antialiasing);
+-        painter->setPen(QPen(outline, PenWidth::Frame));
+-        painter->setBrush(background);
+-        painter->drawRoundedRect(_helper->strokedRect(QRectF(option->rect)), 5.5, 5.5);
++        painter->setPen(Qt::NoPen);
++        painter->setBrush(_helper->alphaColor(background, 0.72));
++        painter->drawRoundedRect(QRectF(option->rect), WaveOS::TooltipRadius, WaveOS::TooltipRadius);
+         painter->restore();
+         return true;
+     }
+@@ -4811,12 +4919,61 @@ bool Style::drawPanelItemViewItemPrimitive(const QStyleOption *option, QPainter
+         }
+     }
+ 
+-    // render
+-    _helper->renderSelection(painter, rect, color);
++    // WaveOS: the kit's chosen row is a bar with rounded ends (corners of 8, less on a
++    // short row): a row's first and last cells take its ends, the cells between are
++    // square.
++    Corners corners;
++    switch (viewItemOption->viewItemPosition) {
++    case QStyleOptionViewItem::Beginning:
++        corners = option->direction == Qt::RightToLeft ? CornersRight : CornersLeft;
++        break;
++    case QStyleOptionViewItem::End:
++        corners = option->direction == Qt::RightToLeft ? CornersLeft : CornersRight;
++        break;
++    case QStyleOptionViewItem::Middle:
++        break;
++    default:
++        corners = AllCorners;
++        break;
++    }
++    const qreal radius = qMin<qreal>(WaveOS::SelectionRadius, 0.5 * qMin(rect.width(), rect.height()));
++    painter->setRenderHint(QPainter::Antialiasing);
++    painter->setPen(Qt::NoPen);
++    painter->setBrush(color);
++    painter->drawPath(_helper->roundedPath(QRectF(rect), corners, radius));
+ 
+     return true;
+ }
+ 
++//___________________________________________________________________________________
++bool Style::drawItemViewItemControl(const QStyleOption *option, QPainter *painter, const QWidget *widget) const
++{
++    // WaveOS: as in WaveOS, the chosen row of a list is the accent colour only while the list
++    // has the keyboard; otherwise it is the kit's black at 14%, its text in the text
++    // colour. A sidebar's chosen row is black at 11% whether or not. This is done here,
++    // where the colour of the row's text is chosen too; views that draw their own items
++    // keep the accent colour.
++    const auto viewItemOption = qstyleoption_cast<const QStyleOptionViewItem *>(option);
++    const auto view = qobject_cast<const QAbstractItemView *>(widget);
++    if (!viewItemOption || !view || !(option->state & State_Selected) || !(option->state & State_Enabled)) {
++        return false;
++    }
++
++    const bool sidebar(view->property(PropertyNames::sidePanelView).toBool());
++    if (!sidebar && view->hasFocus()) {
++        return false;
++    }
++
++    QStyleOptionViewItem copy(*viewItemOption);
++    const QColor grey = _helper->fillColor(copy.palette, sidebar ? WaveOS::SidebarSelection : WaveOS::SelectionInactive);
++    for (const auto group : {QPalette::Active, QPalette::Inactive}) {
++        copy.palette.setColor(group, QPalette::Highlight, grey);
++        copy.palette.setColor(group, QPalette::HighlightedText, copy.palette.color(group, QPalette::Text));
++    }
++    ParentStyleClass::drawControl(CE_ItemViewItem, &copy, painter, widget);
++    return true;
++}
++
+ //___________________________________________________________________________________
+ bool Style::drawIndicatorCheckBoxPrimitive(const QStyleOption *option, QPainter *painter, const QWidget *widget) const
+ {
+@@ -5117,6 +5274,12 @@ bool Style::drawIndicatorToolBarHandlePrimitive(const QStyleOption *option, QPai
+ //___________________________________________________________________________________
+ bool Style::drawIndicatorToolBarSeparatorPrimitive(const QStyleOption *option, QPainter *painter, const QWidget *widget) const
+ {
++    // WaveOS: a WaveOS toolbar has no lines between its items, only the room the separator
++    // takes.
++    if (widget && (qobject_cast<const QToolBar *>(widget) || qobject_cast<const QToolBar *>(widget->parentWidget()))) {
++        return true;
++    }
++
+     /*
+      * do nothing if disabled from options
+      * also need to check if widget is a combobox, because of Qt hack using 'toolbar' separator primitive
+@@ -5301,8 +5464,9 @@ bool Style::drawPushButtonLabelControl(const QStyleOption *option, QPainter *pai
+         arrowRect = visualRect(option, arrowRect);
+ 
+         // define color
++        // WaveOS: a pull-down button carries the kit's chevron down.
+         const auto arrowColor(_helper->arrowColor(palette, textRole));
+-        _helper->renderArrow(painter, arrowRect, arrowColor, ArrowDown);
++        _helper->renderChevron(painter, QRectF(arrowRect).center(), arrowColor, ArrowDown, WaveOS::PopupChevronHalfWidth, WaveOS::PopupChevronHeight);
+     }
+ 
+     // icon size
+@@ -5904,27 +6068,29 @@ bool Style::drawMenuItemControl(const QStyleOption *option, QPainter *painter, c
+     if (menuItemOption->menuItemType == QStyleOptionMenuItem::Separator) {
+         auto contentsRect = rect.adjusted(Metrics::MenuItem_SeparatorInset, 0,
+                                          -Metrics::MenuItem_SeparatorInset, 0);
+-        QColor separatorColor;
+-        if (StyleConfigData::menuOpacity() < 100) {
+-            separatorColor = _helper->alphaColor(palette.color(QPalette::WindowText), _helper->frameIntensityBias());
+-        } else {
+-            separatorColor = _helper->separatorColor(palette);
+-        }
++        // WaveOS: the kit's separator is black at 10% (Fills - Vibrant/Secondary).
++        const QColor separatorColor = _helper->fillColor(palette, WaveOS::MenuSeparator);
+ 
+         if (!menuItemOption->text.isEmpty()) { // icon is ignored on purpose
+             contentsRect.adjust(0, Metrics::MenuItem_MarginHeight, 0, 0);
+             int flags = visualAlignment(option->direction, Qt::AlignLeft) | Qt::AlignVCenter;
+             flags |= Qt::TextSingleLine | Qt::TextHideMnemonic | Qt::TextDontClip;
++            // WaveOS: the kit's section header is bold, at 10 to the menu's 13.
+             auto font = menuItemOption->font;
+             font.setBold(true);
++            if (font.pointSizeF() > 0) {
++                font.setPointSizeF(font.pointSizeF() * 10.0 / 13.0);
++            } else if (font.pixelSize() > 0) {
++                font.setPixelSize(qRound(font.pixelSize() * 10.0 / 13.0));
++            }
+             QFontMetrics fm(font);
+             auto textRect = fm.boundingRect(contentsRect, flags, menuItemOption->text);
+             const auto &labelColor = palette.color(QPalette::Current, QPalette::WindowText);
+             painter->setFont(font);
+             painter->setBrush(Qt::NoBrush);
+-            // 0.7 is from Kirigami ListSectionHeader.
++            // WaveOS: in the kit's secondary label colour (#727272 over white, about half).
+             // Not using painter->setOpacity() because it disables text antialiasing.
+-            painter->setPen(_helper->alphaColor(labelColor, 0.7));
++            painter->setPen(_helper->alphaColor(labelColor, 0.55));
+             painter->drawText(textRect, flags, menuItemOption->text);
+             // Make spacing between label and line the same as
+             // the margin from the label to the left menu outline.
+@@ -6233,8 +6399,8 @@ bool Style::drawProgressBarContentsControl(const QStyleOption *option, QPainter
+ bool Style::drawProgressBarGrooveControl(const QStyleOption *option, QPainter *painter, const QWidget *) const
+ {
+     const auto &palette(option->palette);
+-    // WaveOS: the empty part of the bar is a faint wash.
+-    const auto color(_helper->washColor(palette, 0.09, 0.17));
++    // WaveOS: the empty part of the bar lies on the kit's idle layer of black.
++    const auto color(_helper->fillColor(palette, WaveOS::FillIdle));
+     _helper->renderProgressBarGroove(painter, option->rect, color, palette.color(QPalette::Window));
+     return true;
+ }
+@@ -6300,21 +6466,24 @@ bool Style::drawScrollBarSliderControl(const QStyleOption *option, QPainter *pai
+     }
+ 
+     // define handle rect
+-    // WaveOS: the bar as WaveOS draws it: thin, 2 from the outer edge of its lane and from
+-    // each end of its travel, and wider, growing inwards, while the pointer is on the
+-    // scroll bar (over the time and curve of the style's own hover animation).
++    // WaveOS: the kit's scroll bar thumb: 6 wide, 3 from the outer edge of its lane of 12
++    // (the ends of its travel are already 3 in), and, while the pointer is on the scroll
++    // bar, 8 wide and 2 from the edge (over the time and curve of the style's own hover
++    // animation).
+     const State &state(option->state);
+     const bool horizontal(state & State_Horizontal);
+     const qreal sliderWidth = Metrics::ScrollBar_SliderWidth + (Metrics::ScrollBar_HoverSliderWidth - Metrics::ScrollBar_SliderWidth) * grooveAnimationOpacity;
++    const qreal hoverInset = 0.5 * (WaveOS::ScrollLane - WaveOS::ScrollThumbHover);
++    const qreal inset = WaveOS::ScrollInset - (WaveOS::ScrollInset - hoverInset) * grooveAnimationOpacity;
+     QRectF handleRect(rect);
+     if (horizontal) {
+-        handleRect.adjust(2, 0, -2, -2);
++        handleRect.adjust(0, 0, 0, -inset);
+         handleRect.setTop(handleRect.bottom() - sliderWidth);
+     } else if (option->direction == Qt::RightToLeft) {
+-        handleRect.adjust(2, 2, 0, -2);
++        handleRect.adjust(inset, 0, 0, 0);
+         handleRect.setRight(handleRect.left() + sliderWidth);
+     } else {
+-        handleRect.adjust(0, 2, -2, -2);
++        handleRect.adjust(0, 0, -inset, 0);
+         handleRect.setLeft(handleRect.right() - sliderWidth);
+     }
+ 
+@@ -6331,10 +6500,10 @@ bool Style::drawScrollBarSliderControl(const QStyleOption *option, QPainter *pai
+ 
+     _animations->scrollBarEngine().updateState(widget, AnimationHover, mouseOver && handleActive);
+ 
+-    // WaveOS: the bar is grey, never the accent colour: fainter at rest, stronger with the
+-    // pointer on the scroll bar, and stronger again while it is held.
++    // WaveOS: the thumb is the kit's black at 15% (white in the dark look), never the accent
++    // colour, and stronger while it is held.
+     const bool held(enabled && handleActive && (state & State_Sunken));
+-    const auto color = _helper->alphaColor(palette.color(QPalette::WindowText), (held ? 0.65 : 0.36) + (held ? 0.0 : 0.16) * grooveAnimationOpacity);
++    const auto color = _helper->fillColor(palette, held ? WaveOS::ScrollThumbHeld : WaveOS::ScrollThumbFill);
+ 
+     _helper->renderScrollBarHandle(painter, handleRect, color, palette.color(QPalette::Window));
+     return true;
+@@ -6752,77 +6921,71 @@ bool Style::drawHeaderSectionControl(const QStyleOption *option, QPainter *paint
+     const bool isCorner(widget && widget->inherits("QTableCornerButton"));
+     const bool reverseLayout(option->direction == Qt::RightToLeft);
+ 
+-    // update animation state
+-    _animations->headerViewEngine().updateState(widget, rect.topLeft(), mouseOver);
+-    const bool animated(enabled && _animations->headerViewEngine().isAnimated(widget, rect.topLeft()));
+-    const qreal opacity(_animations->headerViewEngine().opacity(widget, rect.topLeft()));
+-
+-    // fill
+-    const auto &normal = palette.color(QPalette::Button);
+-    const auto focus(KColorUtils::mix(normal, _helper->focusColor(palette), 0.2));
+-    const auto hover(KColorUtils::mix(normal, _helper->hoverColor(palette), 0.2));
+-
+-    QColor color;
+-    if (sunken) {
+-        color = focus;
+-    } else if (animated) {
+-        color = KColorUtils::mix(normal, hover, opacity);
+-    } else if (mouseOver) {
+-        color = hover;
+-    } else {
+-        color = normal;
+-    }
+-
++    // WaveOS: a column header as the kit draws one (Column Header): on the view's own
++    // background, a hairline of 5% under it and one of 10% between columns, set in from
++    // the header's top and bottom. It does not change under the pointer; held down it
++    // lies on the idle layer of black.
++    Q_UNUSED(mouseOver)
+     painter->setRenderHint(QPainter::Antialiasing, false);
+-    painter->setBrush(color);
+     painter->setPen(Qt::NoPen);
++    painter->setBrush(palette.color(QPalette::Base));
+     painter->drawRect(rect);
++    if (sunken && !isCorner) {
++        painter->setBrush(_helper->fillColor(palette, WaveOS::FillIdle));
++        painter->drawRect(rect);
++    }
+ 
+-    // outline
+-    painter->setBrush(Qt::NoBrush);
+-    painter->setPen(_helper->alphaColor(palette.color(QPalette::WindowText), _helper->frameIntensityBias()));
+-
+-    if (isCorner) {
+-        if (reverseLayout) {
+-            painter->drawPoint(rect.bottomLeft());
+-        } else {
+-            painter->drawPoint(rect.bottomRight());
+-        }
+-
+-    } else if (horizontal) {
+-        painter->drawLine(rect.bottomLeft(), rect.bottomRight());
+-
++    // the line under the headers
++    painter->setBrush(_helper->fillColor(palette, WaveOS::HeaderLine));
++    if (isCorner || horizontal) {
++        painter->drawRect(QRect(rect.left(), rect.bottom(), rect.width(), 1));
++    } else if (reverseLayout) {
++        painter->drawRect(QRect(rect.left(), rect.top(), 1, rect.height()));
+     } else {
+-        if (reverseLayout) {
+-            painter->drawLine(rect.topLeft(), rect.bottomLeft());
+-        } else {
+-            painter->drawLine(rect.topRight(), rect.bottomRight());
+-        }
++        painter->drawRect(QRect(rect.right(), rect.top(), 1, rect.height()));
+     }
+ 
+-    // separators
+-    painter->setPen(_helper->alphaColor(palette.color(QPalette::WindowText), _helper->frameIntensityBias()));
+-
+-    // If the separator is next to a "HeaderEmptyArea", skip it and let that draw
+-    // the separator instead. This means that those separators are only visible when necessary.
+-
+-    if (horizontal) {
++    // the line between columns. If it is next to a "HeaderEmptyArea", it is skipped
++    // and that draws it instead, so that it shows only where it is needed.
++    painter->setBrush(_helper->fillColor(palette, WaveOS::HeaderSeparator));
++    if (horizontal && !isCorner) {
++        const QRect separator(0, rect.top() + 4, 1, qMax(0, rect.height() - 9));
+         if (headerOption->position != QStyleOptionHeader::OnlyOneSection) {
+             if (reverseLayout && headerOption->position != QStyleOptionHeader::Beginning) {
+-                painter->drawLine(rect.topLeft(), rect.bottomLeft() - QPoint(0, 1));
++                painter->drawRect(separator.translated(rect.left(), 0));
+             } else if (!reverseLayout && headerOption->position != QStyleOptionHeader::End) {
+-                painter->drawLine(rect.topRight(), rect.bottomRight() - QPoint(0, 1));
++                painter->drawRect(separator.translated(rect.right(), 0));
+             }
+         }
++    } else if (!isCorner && headerOption->position != QStyleOptionHeader::End) {
++        painter->drawRect(QRect(rect.left() + 4, rect.bottom(), qMax(0, rect.width() - 8), 1));
++    }
+ 
+-    } else if (headerOption->position != QStyleOptionHeader::End) {
+-        if (reverseLayout) {
+-            painter->drawLine(rect.bottomLeft() + QPoint(1, 0), rect.bottomRight());
+-        } else {
+-            painter->drawLine(rect.bottomLeft(), rect.bottomRight() - QPoint(1, 0));
+-        }
++    return true;
++}
++
++//___________________________________________________________________________________
++bool Style::drawHeaderLabelControl(const QStyleOption *option, QPainter *painter, const QWidget *widget) const
++{
++    // WaveOS: the label of the column sorted by is bold and in the primary label colour; the
++    // others are in the secondary label colour, as the kit has them.
++    const auto headerOption(qstyleoption_cast<const QStyleOptionHeader *>(option));
++    if (!headerOption) {
++        return false;
+     }
+ 
++    QStyleOptionHeader copy(*headerOption);
++    const bool sorted(headerOption->sortIndicator != QStyleOptionHeader::None);
++    if (sorted) {
++        auto font(painter->font());
++        font.setBold(true);
++        painter->setFont(font);
++    } else {
++        for (const auto group : {QPalette::Active, QPalette::Inactive}) {
++            copy.palette.setColor(group, QPalette::ButtonText, _helper->alphaColor(copy.palette.color(group, QPalette::ButtonText), 0.5));
++        }
++    }
++    ParentStyleClass::drawControl(CE_HeaderLabel, &copy, painter, widget);
+     return true;
+ }
+ 
+@@ -6836,44 +6999,33 @@ bool Style::drawHeaderEmptyAreaControl(const QStyleOption *option, QPainter *pai
+     const bool horizontal(option->state & QStyle::State_Horizontal);
+     const bool reverseLayout(option->direction == Qt::RightToLeft);
+ 
+-    // fill
++    // WaveOS: the space after the last column is drawn as a column header is
++    // (drawHeaderSectionControl), with the line between it and the last column.
+     painter->setRenderHint(QPainter::Antialiasing, false);
+-    painter->setBrush(palette.color(QPalette::Button));
+     painter->setPen(Qt::NoPen);
++    painter->setBrush(palette.color(QPalette::Base));
+     painter->drawRect(rect);
+ 
+-    // outline
+-    painter->setBrush(Qt::NoBrush);
+-    painter->setPen(_helper->alphaColor(palette.color(QPalette::ButtonText), 0.1));
+-
++    painter->setBrush(_helper->fillColor(palette, WaveOS::HeaderLine));
+     if (horizontal) {
+-        painter->drawLine(rect.bottomLeft(), rect.bottomRight());
+-
++        painter->drawRect(QRect(rect.left(), rect.bottom(), rect.width(), 1));
++    } else if (reverseLayout) {
++        painter->drawRect(QRect(rect.left(), rect.top(), 1, rect.height()));
+     } else {
+-        if (reverseLayout) {
+-            painter->drawLine(rect.topLeft(), rect.bottomLeft());
+-        } else {
+-            painter->drawLine(rect.topRight(), rect.bottomRight());
+-        }
++        painter->drawRect(QRect(rect.right(), rect.top(), 1, rect.height()));
+     }
+ 
+-    // separators
+-    painter->setPen(_helper->alphaColor(palette.color(QPalette::WindowText), _helper->frameIntensityBias()));
+-
++    painter->setBrush(_helper->fillColor(palette, WaveOS::HeaderSeparator));
+     if (horizontal) {
++        const QRect separator(0, rect.top() + 4, 1, qMax(0, rect.height() - 9));
+         // 26aa20407d in qtbase introduced a 1px empty area in reversed horizontal headers. Ignore it.
+         if (reverseLayout && rect.width() != 1) {
+-            painter->drawLine(rect.topRight(), rect.bottomRight() - QPoint(0, 1));
++            painter->drawRect(separator.translated(rect.right(), 0));
+         } else if (!reverseLayout) {
+-            painter->drawLine(rect.topLeft(), rect.bottomLeft() - QPoint(0, 1));
++            painter->drawRect(separator.translated(rect.left(), 0));
+         }
+-
+     } else {
+-        if (reverseLayout) {
+-            painter->drawLine(rect.topLeft() + QPoint(1, 0), rect.topRight());
+-        } else {
+-            painter->drawLine(rect.topLeft(), rect.topRight() - QPoint(1, 0));
+-        }
++        painter->drawRect(QRect(rect.left() + 4, rect.top(), qMax(0, rect.width() - 8), 1));
+     }
+ 
+     return true;
+@@ -7004,13 +7156,13 @@ bool Style::drawTabBarTabLabelControl(const QStyleOption *option, QPainter *pain
+             painter->drawPixmap(iconRect.x(), iconRect.y(), tabIcon);
+         }
+ 
+-        proxy()->drawItemText(painter,
+-                              tr,
+-                              alignment,
+-                              tab->palette,
+-                              tab->state & State_Enabled,
+-                              tab->text,
+-                              widget ? widget->foregroundRole() : QPalette::WindowText);
++        // WaveOS: the words of the chosen segment of a segmented control take the colour
++        // meant for text on the accent colour.
++        QPalette::ColorRole textRole = widget ? widget->foregroundRole() : QPalette::WindowText;
++        if ((tab->state & State_Selected) && isSegmentedTabBar(option, widget)) {
++            textRole = QPalette::HighlightedText;
++        }
++        proxy()->drawItemText(painter, tr, alignment, tab->palette, tab->state & State_Enabled, tab->text, textRole);
+         pss.restore();
+ 
+         if (tab->state & State_HasFocus) {
+@@ -7167,6 +7319,12 @@ bool Style::drawTabBarTabShapeControl(const QStyleOption *option, QPainter *pain
+         qSwap(isLeftOfSelected, isRightOfSelected);
+     }
+ 
++    // WaveOS: the tabs of a tab view are the segments of a segmented control.
++    if (isSegmentedTabBar(option, widget)) {
++        renderTabSegment(painter, tabOption, verticalTabs, isFirst, isLast, isLeftOfSelected);
++        return true;
++    }
++
+     // overlap
+     // for QtQuickControls, overlap is already accounted for in the option. Unlike in the qwidget case
+     const int overlap = isQtQuickControl || isStatic ? 0 : Metrics::TabBar_TabOverlap;
+@@ -7310,6 +7468,69 @@ bool Style::drawTabBarTabShapeControl(const QStyleOption *option, QPainter *pain
+     return true;
+ }
+ 
++//___________________________________________________________________________________
++void Style::renderTabSegment(QPainter *painter, const QStyleOptionTab *option, bool vertical, bool isFirst, bool isLast, bool isLeftOfSelected) const
++{
++    // WaveOS: a segment of the kit's segmented control (Segmented Control, _Segment): the
++    // control is a track on a layer of black at the idle strength, 24 tall with corners
++    // of 6, of which this tab is a part; the chosen segment is filled with the accent
++    // colour (a quarter of it while disabled), one held down lies on a stronger layer, and
++    // a line of 1 by 14 stands between two segments neither of which is chosen. Nothing
++    // changes under the pointer. isFirst and isLast are already in visual order.
++    const auto &palette(option->palette);
++    const bool enabled(option->state & State_Enabled);
++    const bool selected(option->state & State_Selected);
++    const bool down(option->state & State_Sunken);
++
++    QRectF segment(option->rect);
++    const qreal thickness = qMin<qreal>(vertical ? segment.width() : segment.height(), WaveOS::Medium.height);
++    if (vertical) {
++        segment = QRectF(segment.center().x() - thickness / 2, segment.top(), thickness, segment.height());
++    } else {
++        segment = QRectF(segment.left(), segment.center().y() - thickness / 2, segment.width(), thickness);
++    }
++    const qreal radius = qMin<qreal>(WaveOS::Medium.radius, thickness / 2);
++
++    Corners corners;
++    if (isFirst) {
++        corners |= vertical ? CornersTop : CornersLeft;
++    }
++    if (isLast) {
++        corners |= vertical ? CornersBottom : CornersRight;
++    }
++
++    painter->save();
++    painter->setRenderHint(QPainter::Antialiasing, true);
++    painter->setPen(Qt::NoPen);
++    if (!enabled) {
++        painter->setOpacity(WaveOS::DisabledOpacity);
++    }
++
++    // the track
++    painter->setBrush(_helper->fillColor(palette, WaveOS::FillIdle));
++    painter->drawPath(_helper->roundedPath(segment, corners, radius));
++
++    // the segment
++    if (selected) {
++        const QColor accent = palette.color(QPalette::Active, QPalette::Highlight);
++        painter->setBrush(enabled ? (down ? _helper->accentClickedColor(accent) : accent) : _helper->alphaColor(accent, 0.5));
++        painter->drawRoundedRect(segment, radius, radius);
++    } else if (down && enabled) {
++        painter->setBrush(_helper->fillColor(palette, WaveOS::FillClicked));
++        painter->drawRoundedRect(segment, radius, radius);
++    } else if (!isLast && !isLeftOfSelected) {
++        // the line before the next segment
++        const qreal length = WaveOS::Medium.segmentSeparator;
++        painter->setBrush(_helper->fillColor(palette, WaveOS::SegmentSeparator));
++        if (vertical) {
++            painter->drawRect(QRectF(segment.center().x() - length / 2, segment.bottom() - 0.5, length, 1));
++        } else {
++            painter->drawRect(QRectF(segment.right() - 0.5, segment.center().y() - length / 2, 1, length));
++        }
++    }
++    painter->restore();
++}
++
+ //___________________________________________________________________________________
+ bool Style::drawToolBoxTabLabelControl(const QStyleOption *option, QPainter *painter, const QWidget *widget) const
+ {
+@@ -7815,7 +8036,10 @@ bool Style::drawComboBoxComplexControl(const QStyleOptionComplex *option, QPaint
+ 
+         // arrow color
+         QColor arrowColor;
+-        if (editable) {
++        if (editable && !flat) {
++            // WaveOS: the chevron of a combo box's button does not change under the pointer.
++            arrowColor = (empty || !enabled) ? option->palette.color(QPalette::Disabled, QPalette::Text) : option->palette.color(QPalette::Text);
++        } else if (editable) {
+             if (empty || !enabled) {
+                 arrowColor = option->palette.color(QPalette::Disabled, QPalette::Text);
+             } else {
+@@ -7858,18 +8082,28 @@ bool Style::drawComboBoxComplexControl(const QStyleOptionComplex *option, QPaint
+         auto arrowRect(subControlRect(CC_ComboBox, option, SC_ComboBoxArrow, widget));
+ 
+         // render
+-        if (editable) {
+-            _helper->renderArrow(painter, arrowRect, arrowColor, ArrowDown);
+-        } else {
+-            // WaveOS: a pop-up button carries an arrow up over an arrow down, as in WaveOS.
+-            const QPointF centre = QRectF(arrowRect).center();
++        if (editable && !flat) {
++            // WaveOS: the button of a combo box (_Combo Box Button): a layer of black at the
++            // idle strength, stronger while it is held, with a chevron down.
++            const bool buttonDown(enabled && down && (option->activeSubControls & SC_ComboBoxArrow));
+             painter->save();
+             painter->setRenderHint(QPainter::Antialiasing);
+-            painter->setBrush(Qt::NoBrush);
+-            painter->setPen(QPen(arrowColor, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+-            painter->drawPolyline(QPolygonF({centre + QPointF(-3, -2.25), centre + QPointF(0, -5.25), centre + QPointF(3, -2.25)}));
+-            painter->drawPolyline(QPolygonF({centre + QPointF(-3, 2.25), centre + QPointF(0, 5.25), centre + QPointF(3, 2.25)}));
++            painter->setPen(Qt::NoPen);
++            if (!enabled) {
++                painter->setOpacity(WaveOS::DisabledOpacity);
++            }
++            painter->setBrush(_helper->fillColor(option->palette, buttonDown ? WaveOS::FillClicked : WaveOS::FillIdle));
++            painter->drawRoundedRect(QRectF(arrowRect), WaveOS::Medium.comboButtonRadius, WaveOS::Medium.comboButtonRadius);
+             painter->restore();
++            _helper->renderChevron(painter, QRectF(arrowRect).center(), arrowColor, ArrowDown, WaveOS::PopupChevronHalfWidth, WaveOS::PopupChevronHeight);
++        } else if (editable) {
++            _helper->renderArrow(painter, arrowRect, arrowColor, ArrowDown);
++        } else {
++            // WaveOS: a pop-up button carries the kit's chevron up over chevron down.
++            const QPointF centre = QRectF(arrowRect).center();
++            const qreal offset = WaveOS::PopupChevronSpacing + 0.5 * WaveOS::PopupChevronHeight;
++            _helper->renderChevron(painter, centre - QPointF(0, offset), arrowColor, ArrowUp, WaveOS::PopupChevronHalfWidth, WaveOS::PopupChevronHeight);
++            _helper->renderChevron(painter, centre + QPointF(0, offset), arrowColor, ArrowDown, WaveOS::PopupChevronHalfWidth, WaveOS::PopupChevronHeight);
+         }
+     }
+     return true;
+@@ -7899,8 +8133,45 @@ bool Style::drawSpinBoxComplexControl(const QStyleOptionComplex *option, QPainte
+             painter->drawRect(rect);
+ 
+         } else {
+-            drawPrimitive(PE_FrameLineEdit, option, painter, widget);
++            // WaveOS: the field leaves room for the stepper beside it.
++            QStyleOptionSpinBox copy(*spinBoxOption);
++            copy.rect = visualRect(option, spinBoxFieldRect(spinBoxOption));
++            drawPrimitive(PE_FrameLineEdit, &copy, painter, widget);
++        }
++    }
++
++    // WaveOS: the stepper's two halves lie on one rounded shape, split by a short line.
++    const bool showButtons = spinBoxOption->buttonSymbols != QAbstractSpinBox::NoButtons;
++    if (spinBoxOption->frame && showButtons && (option->subControls & (SC_SpinBoxUp | SC_SpinBoxDown))) {
++        const QRectF up(subControlRect(CC_SpinBox, option, SC_SpinBoxUp, widget));
++        const QRectF down(subControlRect(CC_SpinBox, option, SC_SpinBoxDown, widget));
++        const QRectF stepper = up.united(down);
++        const qreal radius = WaveOS::radiusForHeight(stepper.height());
++        const bool enabled(option->state & State_Enabled);
++        const bool sunken(option->state & State_Sunken);
++
++        painter->save();
++        painter->setRenderHint(QPainter::Antialiasing);
++        painter->setPen(Qt::NoPen);
++        if (!enabled) {
++            painter->setOpacity(WaveOS::DisabledOpacity);
++        }
++        painter->setClipRect(stepper);
++        painter->setBrush(_helper->fillColor(palette, WaveOS::FillIdle));
++        painter->drawRoundedRect(stepper, radius, radius);
++        // the half held down is stronger
++        for (const auto subControl : {SC_SpinBoxUp, SC_SpinBoxDown}) {
++            if (enabled && sunken && (option->activeSubControls & subControl)) {
++                painter->setClipRect(subControl == SC_SpinBoxUp ? up : down);
++                painter->setBrush(_helper->fillColor(palette, WaveOS::FillClicked));
++                painter->drawRoundedRect(stepper, radius, radius);
++            }
+         }
++        painter->setClipping(false);
++        const qreal separatorWidth = WaveOS::Medium.stepperSeparator;
++        painter->setBrush(_helper->fillColor(palette, WaveOS::StepperSeparator));
++        painter->drawRect(QRectF(stepper.center().x() - separatorWidth / 2, up.bottom() - 0.5, separatorWidth, 1));
++        painter->restore();
+     }
+ 
+     if (option->subControls & SC_SpinBoxUp) {
+@@ -7983,105 +8254,114 @@ bool Style::drawSliderComplexControl(const QStyleOptionComplex *option, QPainter
+                 }
+             }
+ 
+-            // colors
++            // WaveOS: the kit's ticks are dots of 2, black at 10%, the same on either side of
++            // the knob.
+             const auto reverse(option->direction == Qt::RightToLeft);
+-            const auto base(_helper->separatorColor(palette));
+-            const auto &highlight = hasHighlightNeutral(widget, option, mouseOver, hasFocus) ? _helper->neutralText(palette) : palette.color(HighlightColor);
++            painter->save();
++            painter->setRenderHint(QPainter::Antialiasing, true);
++            painter->setPen(Qt::NoPen);
++            painter->setBrush(_helper->washColor(palette, WaveOS::TickAlpha, WaveOS::TickAlpha));
++            if (!enabled) {
++                painter->setOpacity(WaveOS::DisabledOpacity);
++            }
+ 
+             while (current <= sliderOption->maximum) {
+-                // adjust color
+-                const auto color((enabled && current <= sliderOption->sliderPosition) ? highlight : base);
+-                painter->setPen(color);
+-
+-                // calculate positions and draw lines
++                // calculate positions and draw a dot where each line would start
+                 const int position(sliderPositionFromValue(sliderOption->minimum, sliderOption->maximum, current, available, upsideDown) + fudge);
+                 for (const QLine &tickLine : std::as_const(tickLines)) {
+-                    if (horizontal) {
+-                        painter->drawLine(tickLine.translated(reverse ? (rect.width() - position) : position, 0));
+-                    } else {
+-                        painter->drawLine(tickLine.translated(0, position));
+-                    }
++                    const QLine line = horizontal ? tickLine.translated(reverse ? (rect.width() - position) : position, 0) : tickLine.translated(0, position);
++                    QRectF dot(0, 0, WaveOS::TickSize, WaveOS::TickSize);
++                    dot.moveCenter(QPointF(line.p1()) + (horizontal ? QPointF(0.5, line.p2().y() < line.p1().y() ? -1 : 1) : QPointF(line.p2().x() < line.p1().x() ? -1 : 1, 0.5)));
++                    painter->drawEllipse(dot);
+                 }
+ 
+                 // go to next position
+                 current += interval;
+             }
++            painter->restore();
+         }
+     }
+ 
++    // WaveOS: a slider as the WaveOS kit draws one (Slider, _Track Filled, _Track Unfilled,
++    // _Knob): a track 4 thick with round ends on a layer of black at the idle strength,
++    // filled with the accent colour from its start to the middle of the knob, and a white
++    // knob of 20 by 16 with soft shadows. Held, the fill darkens and the knob turns to
++    // clear glass; disabled, all of it is drawn at half strength and the fill at a quarter.
++    const bool sunken(state & (State_On | State_Sunken));
++    const bool handleActive(sliderOption->activeSubControls & SC_SliderHandle);
++
+     // groove
+     if (sliderOption->subControls & SC_SliderGroove) {
+-        // base color
+-        // WaveOS: the empty part of the track is a faint wash.
+-        const auto grooveColor(_helper->washColor(palette, 0.09, 0.17));
++        const auto grooveColor(_helper->fillColor(palette, WaveOS::FillIdle));
++        const bool upsideDown(sliderOption->upsideDown);
+ 
++        // fill color
++        const QColor accent = palette.color(QPalette::Active, HighlightColor);
++        QColor highlight = hasHighlightNeutral(widget, option, mouseOver, hasFocus) ? _helper->neutralText(palette) : accent;
+         if (!enabled) {
+-            _helper->renderSliderGroove(painter, grooveRect, grooveColor, palette.color(QPalette::Window));
+-        } else {
+-            const bool upsideDown(sliderOption->upsideDown);
++            highlight = _helper->alphaColor(highlight, 0.25);
++        } else if (sunken && handleActive) {
++            highlight = _helper->accentClickedColor(highlight);
++        }
+ 
+-            // highlight color
+-            const auto &highlight = hasHighlightNeutral(widget, option, mouseOver, hasFocus) ? _helper->neutralText(palette) : palette.color(HighlightColor);
++        painter->save();
++        if (!enabled) {
++            painter->setOpacity(WaveOS::DisabledOpacity);
++        }
++        if (sliderOption->orientation == Qt::Horizontal) {
++            // the two parts of the track meet under the middle of the knob
++            auto leftRect(grooveRect);
++            leftRect.setRight(handleRect.center().x());
+ 
+-            if (sliderOption->orientation == Qt::Horizontal) {
+-                // WaveOS: the two parts of the track meet under the middle of the knob.
+-                auto leftRect(grooveRect);
+-                leftRect.setRight(handleRect.center().x());
++            auto rightRect(grooveRect);
++            rightRect.setLeft(handleRect.center().x());
+ 
+-                auto rightRect(grooveRect);
+-                rightRect.setLeft(handleRect.center().x());
++            if (option->direction == Qt::RightToLeft) {
++                std::swap(leftRect, rightRect);
++            }
+ 
+-                if (option->direction == Qt::RightToLeft) {
+-                    std::swap(leftRect, rightRect);
+-                }
++            _helper->renderSliderGroove(painter, leftRect.united(rightRect), grooveColor, palette.color(QPalette::Window));
++            _helper->renderSliderGroove(painter, upsideDown ? rightRect : leftRect, highlight, palette.color(QPalette::Window));
+ 
+-                // Background
+-                _helper->renderSliderGroove(painter, leftRect.united(rightRect), grooveColor, palette.color(QPalette::Window));
+-                // Fill
+-                _helper->renderSliderGroove(painter, upsideDown ? rightRect : leftRect, highlight, palette.color(QPalette::Window));
++        } else {
++            auto topRect(grooveRect);
++            auto bottomRect(grooveRect);
++            topRect.setBottom(handleRect.center().y());
++            bottomRect.setTop(handleRect.center().y());
+ 
+-            } else {
+-                auto topRect(grooveRect);
+-                auto bottomRect(grooveRect);
+-                topRect.setBottom(handleRect.center().y());
+-                bottomRect.setTop(handleRect.center().y());
+-
+-                // Background
+-                _helper->renderSliderGroove(painter, topRect.united(bottomRect), grooveColor, palette.color(QPalette::Window));
+-                // Fill
+-                _helper->renderSliderGroove(painter, upsideDown ? bottomRect : topRect, highlight, palette.color(QPalette::Window));
+-            }
++            _helper->renderSliderGroove(painter, topRect.united(bottomRect), grooveColor, palette.color(QPalette::Window));
++            _helper->renderSliderGroove(painter, upsideDown ? bottomRect : topRect, highlight, palette.color(QPalette::Window));
+         }
++        painter->restore();
+     }
+ 
+     // handle
+     if (sliderOption->subControls & SC_SliderHandle) {
+-        // handle state
+-        const bool handleActive(sliderOption->activeSubControls & SC_SliderHandle);
+-        const bool sunken(state & (State_On | State_Sunken));
+-
+         // animation state
+         _animations->widgetStateEngine().updateState(widget, AnimationHover, handleActive && mouseOver);
+         _animations->widgetStateEngine().updateState(widget, AnimationFocus, hasFocus);
+-        const AnimationMode mode(_animations->widgetStateEngine().buttonAnimationMode(widget));
+-        const qreal opacity(_animations->widgetStateEngine().buttonOpacity(widget));
+ 
+-        // define colors
+-        // WaveOS: the knob is white in both looks, as WaveOS's is, with only a faint edge
+-        // that does not change under the pointer.
+-        Q_UNUSED(mode)
+-        Q_UNUSED(opacity)
+-        const QColor background(_helper->isDark(palette) ? QColor(230, 231, 233) : QColor(Qt::white));
+-        QColor outline(QColor::fromRgbF(0, 0, 0, 0.10));
+-        if (hasFocus || (handleActive && mouseOver)) {
+-            outline = hasHighlightNeutral(widget, option, handleActive && mouseOver, hasFocus)
+-                ? _helper->neutralText(palette).lighter(mouseOver || hasFocus ? 150 : 100)
+-                : outline;
++        // The knob is white in both looks (a step off white in the dark one), with no
++        // edge; it does not change under the pointer.
++        const QColor background(_helper->isDark(palette) ? QColor(WaveOS::KnobDarkGrey, WaveOS::KnobDarkGrey, WaveOS::KnobDarkGrey) : QColor(Qt::white));
++        QColor outline;
++        if (hasHighlightNeutral(widget, option, handleActive && mouseOver, hasFocus)) {
++            outline = _helper->neutralText(palette).lighter(mouseOver || hasFocus ? 150 : 100);
+         }
+-        const auto shadow(_helper->shadowColor(palette));
+ 
+-        // render
+-        _helper->renderSliderHandle(painter, handleRect, background, outline, shadow, sunken);
++        painter->save();
++        if (!enabled) {
++            painter->setOpacity(WaveOS::DisabledOpacity);
++        }
++        _helper->renderSliderHandle(painter, handleRect, background, outline, QColor(Qt::black), sunken && handleActive);
++        painter->restore();
++
++        // the ring of the keyboard round the knob
++        const bool visualFocus(hasFocus && (state & State_KeyboardFocusChange));
++        if (visualFocus) {
++            const QRectF knob = QRectF(handleRect).adjusted(1, 1, -1, -1);
++            _helper->renderFocusRing(painter, knob.adjusted(-2, -2, 2, 2), 0.5 * qMin(knob.width(), knob.height()) + 2, palette.color(QPalette::Active, HighlightColor));
++        }
+     }
+ 
+     return true;
+@@ -8330,26 +8610,75 @@ void Style::renderSpinBoxArrow(const SubControl &subControl, const QStyleOptionS
+     const bool animated(enabled && _animations->spinBoxEngine().isAnimated(widget, subControl));
+     const qreal opacity(_animations->spinBoxEngine().opacity(widget, subControl));
+ 
+-    auto color = _helper->arrowColor(palette, QPalette::Text);
+-    if (animated) {
+-        auto highlight = _helper->hoverColor(palette);
+-        color = KColorUtils::mix(color, highlight, opacity);
++    Q_UNUSED(animated)
++    Q_UNUSED(opacity)
+ 
+-    } else if (subControlHover) {
+-        color = _helper->hoverColor(palette);
++    // WaveOS: the kit's chevrons, in the text colour, faded at the end of the range. They
++    // do not change under the pointer.
++    const auto color = palette.color(atLimit || !(state & State_Enabled) ? QPalette::Disabled : QPalette::Active, QPalette::Text);
+ 
+-    } else if (atLimit) {
+-        color = _helper->arrowColor(palette, QPalette::Disabled, QPalette::Text);
++    // arrow rect
++    const QRectF arrowRect(subControlRect(CC_SpinBox, option, subControl, widget));
++    if (option->frame) {
++        // the chevron sits in the middle of its half, nudged towards the line between
++        const qreal nudge = subControl == SC_SpinBoxUp ? 0.5 : -0.5;
++        _helper->renderChevron(painter,
++                               arrowRect.center() + QPointF(0, nudge),
++                               color,
++                               subControl == SC_SpinBoxUp ? ArrowUp : ArrowDown,
++                               WaveOS::StepperChevronHalfWidth,
++                               WaveOS::StepperChevronHeight);
++    } else {
++        _helper->renderArrow(painter, arrowRect, color, subControl == SC_SpinBoxUp ? ArrowUp : ArrowDown);
+     }
++}
+ 
+-    // arrow orientation
+-    ArrowOrientation orientation((subControl == SC_SpinBoxUp) ? ArrowUp : ArrowDown);
++//______________________________________________________________________________
++QRect Style::spinBoxFieldRect(const QStyleOptionSpinBox *option) const
++{
++    // WaveOS: the field of a spin box stops 4 short of its stepper.
++    QRect rect(option->rect);
++    if (option->frame && option->buttonSymbols != QAbstractSpinBox::NoButtons) {
++        rect.setRight(rect.right() - WaveOS::Medium.stepperWidth - WaveOS::StepperGap);
++    }
++    return rect;
++}
+ 
+-    // arrow rect
+-    const auto arrowRect(subControlRect(CC_SpinBox, option, subControl, widget));
++//______________________________________________________________________________
++bool Style::isSegmentedTabBar(const QStyleOption *option, const QWidget *widget) const
++{
++    // WaveOS: a tab bar is drawn as a segmented control, as WaveOS draws the tabs of a tab
++    // view, unless it is in document mode (the tabs of a window's documents, as in Kate
++    // and Konsole, which WaveOS draws as window tabs) or belongs to a Qt Quick control.
++    if (isQtQuickControl(option, widget)) {
++        return false;
++    }
++    if (const auto tabOption = qstyleoption_cast<const QStyleOptionTab *>(option)) {
++        return !tabOption->documentMode;
++    }
++    if (const auto tabBar = qobject_cast<const QTabBar *>(widget)) {
++        return !tabBar->documentMode();
++    }
++    if (const auto tabWidget = qobject_cast<const QTabWidget *>(widget)) {
++        return !tabWidget->documentMode();
++    }
++    return false;
++}
+ 
+-    // render
+-    _helper->renderArrow(painter, arrowRect, color, orientation);
++//______________________________________________________________________________
++bool Style::isSearchField(const QWidget *widget) const
++{
++    // WaveOS: a text field that is for searching is drawn as WaveOS draws a search field. Qt
++    // has no such kind of field, so one is known by its class, by a name that says so,
++    // or by the "_waveos_search_field" property an application may set.
++    if (!qobject_cast<const QLineEdit *>(widget)) {
++        return false;
++    }
++    if (widget->property("_waveos_search_field").toBool() || widget->inherits("KTreeWidgetSearchLine") || widget->inherits("KListWidgetSearchLine")) {
++        return true;
++    }
++    const QString name = widget->objectName();
++    return name.contains(QLatin1String("search"), Qt::CaseInsensitive) || name.contains(QLatin1String("filter"), Qt::CaseInsensitive);
+ }
+ 
+ //______________________________________________________________________________
+diff --git a/kstyle/breezestyle.h b/kstyle/breezestyle.h
+index c28d2ab9..73b2742a 100644
+--- a/kstyle/breezestyle.h
++++ b/kstyle/breezestyle.h
+@@ -326,6 +326,9 @@ private:
+     bool drawToolBoxTabShapeControl(const QStyleOption *, QPainter *, const QWidget *) const;
+     bool drawDockWidgetTitleControl(const QStyleOption *, QPainter *, const QWidget *) const;
+     bool drawSplitterControl(const QStyleOption *, QPainter *, const QWidget *) const;
++    // WaveOS: the label of a column header, and an item of a list, tree or table
++    bool drawHeaderLabelControl(const QStyleOption *, QPainter *, const QWidget *) const;
++    bool drawItemViewItemControl(const QStyleOption *, QPainter *, const QWidget *) const;
+ 
+     //*@}
+ 
+@@ -393,6 +396,18 @@ private:
+     //* return true if option corresponds to QtQuick control
+     bool isQtQuickControl(const QStyleOption *, const QWidget *) const;
+ 
++    //* WaveOS: whether a tab bar is drawn as a segmented control
++    bool isSegmentedTabBar(const QStyleOption *, const QWidget *) const;
++
++    //* WaveOS: whether a text field is a search field
++    bool isSearchField(const QWidget *) const;
++
++    //* WaveOS: the rect of a spin box's field, short of its stepper (in logical order)
++    QRect spinBoxFieldRect(const QStyleOptionSpinBox *) const;
++
++    //* WaveOS: one segment of a segmented control, which a tab of a tab view is drawn as
++    void renderTabSegment(QPainter *, const QStyleOptionTab *, bool vertical, bool isFirst, bool isLast, bool isLeftOfSelected) const;
++
+     //@}
+ 
+     //* adjust rect based on provided margins

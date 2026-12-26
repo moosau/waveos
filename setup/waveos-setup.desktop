@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Setup
+Comment=Welcomes an account to WaveOS the first time it logs in
+Exec=/usr/bin/waveos-setup
+NoDisplay=true

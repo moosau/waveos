@@ -1,0 +1,250 @@
+--- a/src/modules/partition/gui/ChoicePage.h	2026-12-22 16:01:45.782596800 +0530
++++ b/src/modules/partition/gui/ChoicePage.h	2026-12-22 16:06:45.467453200 +0530
+@@ -26,6 +26,10 @@
+ 
+ class QBoxLayout;
+ class QComboBox;
++namespace WaveOSDiskPage
++{
++class DiskList;
++}
+ class QLabel;
+ class QListView;
+ 
+@@ -56,6 +60,12 @@
+ class ChoicePage : public QWidget, private Ui::ChoicePage
+ {
+     Q_OBJECT
++protected:
++    // WaveOS's look (WaveOSDiskPage.h).
++    void paintEvent( QPaintEvent* event ) override;
++    void resizeEvent( QResizeEvent* event ) override;
++    bool eventFilter( QObject* watched, QEvent* event ) override;
++
+ public:
+     explicit ChoicePage( Config* config, QWidget* parent = nullptr );
+     ~ChoicePage() override;
+@@ -146,6 +156,7 @@
+ 
+     bool m_isEfi;
+     QComboBox* m_drivesCombo;
++    WaveOSDiskPage::DiskList* m_disks = nullptr;
+ 
+     QButtonGroup* m_grp;
+     Calamares::Widgets::PrettyRadioButton* m_alongsideButton;
+--- a/src/modules/partition/gui/ChoicePage.cpp	2026-12-22 16:01:45.321363200 +0530
++++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-22 16:06:45.580885700 +0530
+@@ -12,6 +12,7 @@
+  */
+ 
+ #include "ChoicePage.h"
++#include "WaveOSDiskPage.h"
+ 
+ #include "Config.h"
+ 
+@@ -109,7 +110,19 @@
+ 
+     m_deviceInfoWidget = new DeviceInfoWidget;
+     m_drivesLayout->addWidget( m_deviceInfoWidget );
+-    m_drivesLayout->addStretch();
++
++    // WaveOS: the disks as pictures; the list, and what is only of use to an expert, unseen.
++    m_disks = new WaveOSDiskPage::DiskList( m_drivesCombo, this );
++    m_drivesLayout->addWidget( m_disks, 1 );
++    bootInfoWidget->hide();
++    m_drivesLabel->hide();
++    m_drivesCombo->hide();
++    m_deviceInfoWidget->hide();
++    hLine->hide();
++    for ( QWidget* preview : { m_previewBeforeFrame, m_previewAfterFrame, static_cast< QWidget* >( m_previewBeforeLabel ), static_cast< QWidget* >( m_previewAfterLabel ) } )
++    {
++        preview->installEventFilter( this );
++    }
+ 
+     m_messageLabel->setWordWrap( true );
+     m_messageLabel->hide();
+@@ -133,6 +146,34 @@
+ ChoicePage::~ChoicePage() {}
+ 
+ void
++ChoicePage::paintEvent( QPaintEvent* )
++{
++    WaveOSDiskPage::paint( this );
++}
++
++void
++ChoicePage::resizeEvent( QResizeEvent* event )
++{
++    m_mainLayout->setContentsMargins( WaveOSDiskPage::margins( this ) );
++    QWidget::resizeEvent( event );
++}
++
++// The bars of the disk's parts, now and after, only where one of them is to be chosen.
++bool
++ChoicePage::eventFilter( QObject* watched, QEvent* event )
++{
++    if ( event->type() == QEvent::Show )
++    {
++        const auto choice = m_config->installChoice();
++        if ( choice != InstallChoice::Alongside && choice != InstallChoice::Replace )
++        {
++            QMetaObject::invokeMethod( static_cast< QWidget* >( watched ), &QWidget::hide, Qt::QueuedConnection );
++        }
++    }
++    return QWidget::eventFilter( watched, event );
++}
++
++void
+ ChoicePage::retranslate()
+ {
+     retranslateUi( this );
+@@ -143,6 +184,10 @@
+     updateSwapChoicesTr();
+     updateChoiceButtonsTr();
+     updateActionDescriptionsTr();
++    if ( auto* encrypt = m_encryptWidget->findChild< QCheckBox* >() )
++    {
++        encrypt->setText( tr( "Lock the disk with a password" ) );
++    }
+ }
+ 
+ /** @brief Sets the @p model for the given @p box and adjusts UI sizes to match.
+@@ -184,8 +229,10 @@
+              {
+                  setModelToComboBox( m_drivesCombo, core->deviceModel() );
+                  m_drivesCombo->setCurrentIndex( m_lastSelectedDeviceIndex );
++                 m_disks->follow();
+              } );
+     setModelToComboBox( m_drivesCombo, core->deviceModel() );
++    m_disks->follow();
+ 
+     connect( m_drivesCombo, qOverload< int >( &QComboBox::currentIndexChanged ), this, &ChoicePage::applyDeviceChoice );
+     connect( m_encryptWidget, &EncryptWidget::stateChanged, this, &ChoicePage::onEncryptWidgetStateChanged );
+@@ -313,6 +360,22 @@
+ 
+     m_itemsLayout->addStretch();
+ 
++    // WaveOS: words, not pictures; and the kind of swap and file system as they come.
++    for ( PrettyRadioButton* button : { m_alongsideButton, m_replaceButton, m_eraseButton, m_somethingElseButton } )
++    {
++        button->setIcon( QIcon() );
++        button->setIconSize( QSize( 0, 0 ) );
++    }
++    for ( QComboBox* box : { m_eraseSwapChoiceComboBox, m_eraseFsTypesChoiceComboBox, m_replaceFsTypesChoiceComboBox } )
++    {
++        if ( box )
++        {
++            box->hide();
++            // And the row they were in, which took its room all the same.
++            box->parentWidget()->setMaximumHeight( 0 );
++        }
++    }
++
+     connect( m_grp,
+              &QButtonGroup::idToggled,
+              this,
+@@ -1621,7 +1684,7 @@
+ {
+     if ( m_somethingElseButton )
+     {
+-        m_somethingElseButton->setText( tr( "<strong>Manual partitioning</strong><br/>"
++        m_somethingElseButton->setText( tr( "<strong>Divide the disk yourself</strong><br/>"
+                                             "You can create or resize partitions yourself." ) );
+     }
+ }
+@@ -1737,16 +1800,16 @@
+                                      "You will be able to review and confirm your choices "
+                                      "before any change is made to the storage device." ) );
+ 
+-        m_eraseButton->setText( tr( "<strong>Erase disk</strong><br/>"
+-                                    "This will <font color=\"red\">delete</font> all data "
+-                                    "currently present on the selected storage device." ) );
++        m_eraseButton->setText( tr( "<strong>Erase the disk and install WaveOS</strong><br/>"
++                                    "Everything on it is deleted. WaveOS has the whole disk."
++                                    "" ) );
+ 
+-        m_alongsideButton->setText( tr( "<strong>Install alongside</strong><br/>"
+-                                        "The installer will shrink a partition to make room for %1." )
++        m_alongsideButton->setText( tr( "<strong>Keep what is there, and install WaveOS beside it</strong><br/>"
++                                        "One of the disk's parts is made smaller, to make room for %1." )
+                                         .arg( Calamares::Branding::instance()->shortVersionedName() ) );
+ 
+-        m_replaceButton->setText( tr( "<strong>Replace a partition</strong><br/>"
+-                                      "Replaces a partition with %1." )
++        m_replaceButton->setText( tr( "<strong>Replace one part of the disk</strong><br/>"
++                                      "The part you choose is deleted, and %1 goes in its place." )
+                                       .arg( Calamares::Branding::instance()->shortVersionedName() ) );
+     }
+     if ( m_osproberEntriesCount == 1 )
+@@ -1760,16 +1823,16 @@
+                                          "before any change is made to the storage device." )
+                                          .arg( m_osproberOneEntryName ) );
+ 
+-            m_alongsideButton->setText( tr( "<strong>Install alongside</strong><br/>"
+-                                            "The installer will shrink a partition to make room for %1." )
++            m_alongsideButton->setText( tr( "<strong>Keep what is there, and install WaveOS beside it</strong><br/>"
++                                            "One of the disk's parts is made smaller, to make room for %1." )
+                                             .arg( Calamares::Branding::instance()->shortVersionedName() ) );
+ 
+-            m_eraseButton->setText( tr( "<strong>Erase disk</strong><br/>"
+-                                        "This will <font color=\"red\">delete</font> all data "
+-                                        "currently present on the selected storage device." ) );
++            m_eraseButton->setText( tr( "<strong>Erase the disk and install WaveOS</strong><br/>"
++                                        "Everything on it is deleted. WaveOS has the whole disk."
++                                        "" ) );
+ 
+-            m_replaceButton->setText( tr( "<strong>Replace a partition</strong><br/>"
+-                                          "Replaces a partition with %1." )
++            m_replaceButton->setText( tr( "<strong>Replace one part of the disk</strong><br/>"
++                                          "The part you choose is deleted, and %1 goes in its place." )
+                                           .arg( Calamares::Branding::instance()->shortVersionedName() ) );
+         }
+         else
+@@ -1780,16 +1843,16 @@
+                                          "You will be able to review and confirm your choices "
+                                          "before any change is made to the storage device." ) );
+ 
+-            m_alongsideButton->setText( tr( "<strong>Install alongside</strong><br/>"
+-                                            "The installer will shrink a partition to make room for %1." )
++            m_alongsideButton->setText( tr( "<strong>Keep what is there, and install WaveOS beside it</strong><br/>"
++                                            "One of the disk's parts is made smaller, to make room for %1." )
+                                             .arg( Calamares::Branding::instance()->shortVersionedName() ) );
+ 
+-            m_eraseButton->setText( tr( "<strong>Erase disk</strong><br/>"
+-                                        "This will <font color=\"red\">delete</font> all data "
+-                                        "currently present on the selected storage device." ) );
++            m_eraseButton->setText( tr( "<strong>Erase the disk and install WaveOS</strong><br/>"
++                                        "Everything on it is deleted. WaveOS has the whole disk."
++                                        "" ) );
+ 
+-            m_replaceButton->setText( tr( "<strong>Replace a partition</strong><br/>"
+-                                          "Replaces a partition with %1." )
++            m_replaceButton->setText( tr( "<strong>Replace one part of the disk</strong><br/>"
++                                          "The part you choose is deleted, and %1 goes in its place." )
+                                           .arg( Calamares::Branding::instance()->shortVersionedName() ) );
+         }
+     }
+@@ -1802,16 +1865,16 @@
+                                      "You will be able to review and confirm your choices "
+                                      "before any change is made to the storage device." ) );
+ 
+-        m_alongsideButton->setText( tr( "<strong>Install alongside</strong><br/>"
+-                                        "The installer will shrink a partition to make room for %1." )
++        m_alongsideButton->setText( tr( "<strong>Keep what is there, and install WaveOS beside it</strong><br/>"
++                                        "One of the disk's parts is made smaller, to make room for %1." )
+                                         .arg( Calamares::Branding::instance()->shortVersionedName() ) );
+ 
+-        m_eraseButton->setText( tr( "<strong>Erase disk</strong><br/>"
+-                                    "This will <font color=\"red\">delete</font> all data "
+-                                    "currently present on the selected storage device." ) );
++        m_eraseButton->setText( tr( "<strong>Erase the disk and install WaveOS</strong><br/>"
++                                    "Everything on it is deleted. WaveOS has the whole disk."
++                                    "" ) );
+ 
+-        m_replaceButton->setText( tr( "<strong>Replace a partition</strong><br/>"
+-                                      "Replaces a partition with %1." )
++        m_replaceButton->setText( tr( "<strong>Replace one part of the disk</strong><br/>"
++                                      "The part you choose is deleted, and %1 goes in its place." )
+                                       .arg( Calamares::Branding::instance()->shortVersionedName() ) );
+     }
+     if ( m_osproberEntriesCount < 0 )

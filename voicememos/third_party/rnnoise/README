@@ -1,0 +1,8 @@
+# RNNoise
+
+The denoiser that takes the computer out of a recording. RNNoise is Mozilla's recurrent
+neural network for speech noise suppression, the one Firefox and many recorders use.
+
+This is version 0.1.1, from https://github.com/xiph/rnnoise, vendored unmodified apart from
+this note. Only the files the denoiser itself needs are here; the training code, the model
+reader for external models and the examples are left out. Its licence is in COPYING.

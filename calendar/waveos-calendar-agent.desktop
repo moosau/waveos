@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar Alerts
+Comment=Tells of events and reminders when they are due
+Exec=waveos-calendar-agent
+NoDisplay=true
+X-KDE-autostart-phase=2

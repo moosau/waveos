@@ -1,0 +1,28 @@
+{
+  "about": "The screens every release must still look like (tests/visual/run.sh). Each scene is a screenshot of the VM at 1440 by 900, taken with the clock held at 9:41 on 25 November 2026; masks are rectangles [x, y, width, height] of what moves anyway (the clock widget's second hand, the time in the bar to the minute, and the status signs beside it, which move with the width of the time; Disk Utility's figures of the space used; the sidebar and buttons of the window in Overview, which is caught in use or not in use from one time to the next).",
+  "tolerance": {
+    "channel": 40,
+    "fraction": 0.0002
+  },
+  "scenes": {
+    "desktop": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "dock": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "system-menu": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "control-center": {"masks": [[1080, 0, 360, 28]]},
+    "wifi-menu": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "battery-menu": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "notification-center": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "search": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "search-buttons": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "search-apps": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "settings": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "overview": {"masks": [[400, 120, 240, 592]]},
+    "dock-minimized": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "power": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "dark-desktop": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "music": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "diskutility": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28], [445, 285, 830, 260]]},
+    "dark-music": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28]]},
+    "dark-diskutility": {"masks": [[1085, 50, 155, 155], [1080, 0, 360, 28], [445, 285, 830, 260]]}
+  }
+}

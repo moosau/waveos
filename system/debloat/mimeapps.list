@@ -1,0 +1,23 @@
+# Installed as /etc/xdg/mimeapps.list by system/debloat. Which app opens what, for every
+# account until it chooses otherwise in Settings → Default Apps.
+[Default Applications]
+inode/directory=org.waveos.Files.desktop
+x-scheme-handler/http=firefox_firefox.desktop
+x-scheme-handler/https=firefox_firefox.desktop
+text/html=firefox_firefox.desktop
+text/plain=org.waveos.TextEdit.desktop
+text/rtf=org.waveos.TextEdit.desktop
+application/rtf=org.waveos.TextEdit.desktop
+text/markdown=org.waveos.TextEdit.desktop
+application/pdf=org.waveos.Preview.desktop
+image/png=org.waveos.Preview.desktop
+image/jpeg=org.waveos.Preview.desktop
+image/gif=org.waveos.Preview.desktop
+image/webp=org.waveos.Preview.desktop
+audio/mpeg=org.kde.elisa.desktop
+audio/flac=org.kde.elisa.desktop
+video/mp4=org.kde.haruna.desktop
+video/x-matroska=org.kde.haruna.desktop
+video/webm=org.kde.haruna.desktop
+x-scheme-handler/appstream=org.waveos.Store.desktop
+x-scheme-handler/snap=org.waveos.Store.desktop

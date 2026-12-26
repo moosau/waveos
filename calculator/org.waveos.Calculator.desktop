@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+GenericName=Calculator
+Comment=Do arithmetic and scientific calculations
+Exec=waveos-calculator
+Icon=accessories-calculator
+Categories=Utility;Calculator;Qt;
+Keywords=calculate;calculation;arithmetic;scientific;math;
+StartupWMClass=waveos-calculator

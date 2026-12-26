@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=WaveOS Shell
+Comment=Starts the WaveOS shell with the session, and again if it ever stops
+# Through the keeper, which starts the shell again after a crash. The window manager knows
+# the shell itself by waveos-shell.desktop, whose Exec is the shell's own path.
+Exec=/usr/libexec/waveos-shell-keeper
+NoDisplay=true
+# Where systemd runs the session, waveos-shell.service starts it, sooner.
+X-systemd-skip=true

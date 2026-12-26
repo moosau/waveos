@@ -1,0 +1,3 @@
+# Installed as /etc/xdg/plasmarc. The Plasma style that follows the colour scheme.
+[Theme]
+name[$i]=default

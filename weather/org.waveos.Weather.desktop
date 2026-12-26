@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Weather
+GenericName=Weather Forecast
+Comment=See the weather where you are and around the world
+Exec=waveos-weather
+Icon=org.waveos.Weather
+Categories=Utility;Qt;
+Keywords=weather;forecast;temperature;rain;snow;wind;climate;
+StartupWMClass=waveos-weather

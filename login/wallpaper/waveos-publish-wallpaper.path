@@ -1,0 +1,13 @@
+[Unit]
+Description=Notice when the desktop wallpaper changes
+
+[Path]
+# Plasma rewrites this file when the wallpaper is changed.
+PathChanged=%E/plasma-org.kde.plasma.desktop-appletsrc
+# And this one when the appearance goes between light and dark, which changes which of a
+# wallpaper's pictures is showing.
+PathChanged=%E/kdeglobals
+Unit=waveos-publish-wallpaper.service
+
+[Install]
+WantedBy=graphical-session.target

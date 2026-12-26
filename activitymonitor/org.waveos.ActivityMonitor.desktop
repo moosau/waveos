@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Activity Monitor
+GenericName=System Monitor
+Comment=See what the computer's processes use, and quit them
+Exec=waveos-activitymonitor
+Icon=utilities-system-monitor
+Categories=System;Monitor;Qt;
+Keywords=process;task;cpu;memory;energy;disk;network;kill;monitor;
+StartupWMClass=waveos-activitymonitor

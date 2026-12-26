@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=WaveOS Account Setup
+Comment=Makes a new account's desktop the WaveOS one
+Exec=/usr/libexec/waveos-account-setup
+NoDisplay=true

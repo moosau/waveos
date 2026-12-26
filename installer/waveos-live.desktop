@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=WaveOS from the disc
+Comment=Starts the installer when WaveOS starts from its disc, and keeps the screen from locking and the computer from sleeping there, where there is no password to unlock it with and an install may be going on. Does nothing on an installed system.
+Exec=/usr/libexec/waveos-start-installer
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=1

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- The Colours panel's wheel: a ring cut into six, in the label's colour. -->
+  <g fill="none" stroke="#000" stroke-width="1.3">
+    <circle cx="8" cy="8" r="6.3"/>
+    <path d="M8 1.7v12.6M2.55 4.85l10.9 6.3M2.55 11.15l10.9-6.3"/>
+  </g>
+</svg>

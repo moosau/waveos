@@ -1,0 +1,144 @@
+#!/bin/sh
+# Sees to it that nobody but root can change the releases of WaveOS that are kept: going back
+# to one, or an update that did not go through, runs its install.sh as root, and an update takes
+# the packages built for it. On a computer installed from a disc image up to 0.9.87 they belong to
+# the number of the first account, and any program that account runs could write in them. Run as root.
+#
+#   waveos-own-releases <folder of releases> [<release not to touch>]
+#                              makes those root's that are not
+#   waveos-own-releases --check <release>
+#                              fails, and says why, when another than root could change
+#                              something in it or a folder above it
+#   waveos-own-releases --built <build directory>
+#                              takes away what was built there by another than root
+set -u
+
+# One thing that belongs to another than root, that another may write to, or that is a link;
+# nothing when there is none. Fails when it could not look everywhere. A link is never left to
+# point at what another account may still change, even one that is root's own.
+foreign() {
+    find "$1" \( -type l -o ! -uid 0 -o \( ! -type l \( -perm -0002 -o -perm -0020 ! -gid 0 \) \) \) -print -quit
+}
+# The same for the folders above, each by itself, up to the second given.
+foreign_above() {
+    up=$1
+    while [ "$up" != "$2" ] && [ "$up" != / ]; do
+        up=$(dirname "$up")
+        find "$up" -maxdepth 0 \( ! -uid 0 -o -perm -0002 -o -perm -0020 ! -gid 0 \) -print || return 1
+    done
+}
+
+check() {
+    release=$(readlink -f "$1") && [ -d "$release" ] || { echo "there is no release at $1"; return 1; }
+    others=$(foreign "$release") && above=$(foreign_above "$release" /) ||
+        { echo "who can change $release could not be found out"; return 1; }
+    others=${others:-$(printf '%s\n' "$above" | head -n 1)}
+    [ -z "$others" ] || {
+        if [ -L "$others" ]; then
+            echo "$others is a link; a link in a release could lead to what another can change"
+        else
+            echo "not only root can change $others"
+        fi
+        return 1
+    }
+}
+
+# Whether something in a release was changed after it was put there. The system itself notes when
+# a file last changed and when a folder was made, and only root can make it note anything else; a
+# release is unpacked, or built, in much less than these hours. When it cannot be told, it was.
+SETTLED=21600
+altered() {
+    made=$(stat -c %W "$1" 2> /dev/null) || return 0
+    case "$made" in "" | *[!0-9]* | 0) return 0 ;; esac
+    later=$(find "$1" -mindepth 1 -newerct "@$((made + SETTLED))" -print -quit) || return 0
+    [ -n "$later" ]
+}
+
+# What an own that was cut off left behind: the release it was moving is put where it belongs if
+# it is not there any more, the new copy when it was copied whole, else the old one as it was;
+# then what is left goes. The folder is named after the release (.own.<name>.XXXXXX).
+sweep() {
+    for cut in "$1"/.own.*; do
+        [ -d "$cut" ] || continue
+        name=$(basename "$cut")
+        name=${name#.own.}
+        name=${name%.*}
+        if [ -n "$name" ] && [ ! -e "$1/$name" ] && [ ! -L "$1/$name" ]; then
+            if [ -d "$cut/release" ]; then
+                mv "$cut/release" "$1/$name" && chmod 755 "$1/$name" || continue
+            elif [ -d "$cut/before" ]; then
+                mv "$cut/before" "$1/$name" && chmod 755 "$1/$name" || continue
+            fi
+        fi
+        rm -rf --one-file-system "$cut"
+    done
+}
+
+# Everything in a new folder of root's own, and not only given to root where it is: a program
+# that has a file open goes on writing to it, whoever's it has become.
+own() {
+    release=$1
+    chown root:root "$release" && chmod 700 "$release" || return 1
+    # A link is not carried over and not given to root: a root-owned link can still lead to a
+    # file another account writes, which root would then run. A release with one is not kept; it
+    # is already root's and shut to others from above, so nothing more can be put in it.
+    links=$(find "$release" -type l -print -quit) || return 1
+    if [ -n "$links" ]; then
+        echo "$links is a link, which a release cannot hold"
+        return 1
+    fi
+    fresh=$(mktemp -d "${release%/*}/.own.$(basename "$release").XXXXXX") && mkdir "$fresh/release" || return 1
+    # Only files and folders are copied: a pipe or a device there would be opened (a pipe with
+    # nothing on its other end holds until there is one) or made again in the copy. The list is
+    # on a file of its own, since a name can have any character in it.
+    { (cd "$release" && find . \( -type f -o -type d \) -print0) > "$fresh/.list" && [ -s "$fresh/.list" ] \
+        && tar -C "$release" --null --no-recursion -T "$fresh/.list" -cf - || echo failed > "$fresh/failed"; } |
+        tar -C "$fresh/release" --no-same-owner -xf - || return 1
+    [ ! -e "$fresh/failed" ] || return 1
+    chown -Rh root:root "$fresh/release" && chmod -R u-s,g-s,go-w "$fresh/release" || return 1
+    # Looked at after it was copied, so that nothing written meanwhile goes unseen. Not given
+    # back what it had then: without "complete" no updater ever runs anything of it.
+    if altered "$release"; then
+        rm -f "$fresh/release/complete" || return 1
+        echo "$release was changed after it was put there, so it is not gone back to"
+    fi
+    [ -z "$(foreign "$fresh/release" || echo unknown)" ] || return 1
+    chmod 755 "$fresh/release" && mv "$release" "$fresh/before" && mv "$fresh/release" "$release" || return 1
+    rm -rf --one-file-system "$fresh"
+}
+
+own_all() {
+    # Left by one that was cut off: put back what it was moving, then what is left goes.
+    sweep "$1"
+    status=0
+    for release in "$1"/*/; do
+        release=${release%/}
+        [ ! -L "$release" ] && [ -d "$release" ] || continue
+        [ "$release" != "${2:-}" ] || continue
+        others=$(foreign "$release") && [ -z "$others" ] && continue
+        echo "$release is made root's own"
+        own "$release" && continue
+        # Never run from then on. It stays shut to all but root as well.
+        echo "$release could not be made root's own, so it is not gone back to"
+        sweep "$1"
+        rm -f "$release/complete" || true
+        status=1
+    done
+    return $status
+}
+
+own_built() {
+    for built in "$1"/*; do
+        [ -e "$built" ] || [ -L "$built" ] || continue
+        others=$(foreign "$built") && [ -z "$others" ] && continue
+        echo "$built was built by another than root, and is built again"
+        rm -rf --one-file-system "$built" || return 1
+    done
+}
+
+case "${1:-}" in
+    --check) check "${2:?the release}" ;;
+    --built) own_built "${2:?the build directory}" ;;
+    /*) own_all "${1%/}" "${2:-}" ;;
+    *) echo "waveos-own-releases <folder of releases> | --check <release> | --built <build directory>" >&2; exit 2 ;;
+esac

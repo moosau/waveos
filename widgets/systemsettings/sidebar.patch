@@ -1,0 +1,267 @@
+diff -ru a/app/qml/CategoriesPage.qml b/app/qml/CategoriesPage.qml
+--- a/app/qml/CategoriesPage.qml	2026-10-06 10:21:40.167537793 +0000
++++ b/app/qml/CategoriesPage.qml	2026-10-07 09:33:12.447227282 +0000
+@@ -16,12 +16,24 @@
+     id: mainColumn
+     readonly property bool searchMode: searchField.text.length > 0
+ 
+-    Kirigami.Theme.colorSet: Kirigami.Theme.View
++    // WaveOS: the sidebar's own colour, which the WaveOS colour schemes keep as the alternate
++    // background of a window, behind the list and behind the search field above it.
++    Kirigami.Theme.colorSet: Kirigami.Theme.Window
+     Kirigami.Theme.inherit: false
++    background: Rectangle {
++        color: Kirigami.Theme.alternateBackgroundColor
++    }
+ 
+     header: Kirigami.AbstractApplicationHeader {
+         id: pageHeader
+ 
++        separatorVisible: false
++        background: Rectangle {
++            Kirigami.Theme.colorSet: Kirigami.Theme.Window
++            Kirigami.Theme.inherit: false
++            color: Kirigami.Theme.alternateBackgroundColor
++        }
++
+         // TODO Plasma 6.6 align size to grid
+         height: Math.round((sizeHelper.implicitHeight + Kirigami.Units.smallSpacing * 2) * systemsettings.devicePixelRatio) / systemsettings.devicePixelRatio
+ 
+@@ -138,17 +150,29 @@
+ 
+         section {
+             property: "categoryDisplayRole"
+-            delegate: Kirigami.ListSectionHeader {
+-
++            // WaveOS: a section heading of a WaveOS sidebar: small, bold and grey, with no rule.
++            delegate: Item {
+                 required property string section
+ 
+                 width: ListView.view.width
+-                label: section
++                implicitHeight: heading.implicitHeight + 17 + 8
++
++                Text {
++                    id: heading
++                    x: 18
++                    y: 17
++                    text: parent.section
++                    color: Kirigami.Theme.disabledTextColor
++                    font.pixelSize: 11
++                    font.bold: true
++                }
+             }
+         }
+ 
+-        delegate: CategoryItem {
+-            id: delegate
++        // WaveOS: a category and, while it is the one open, its pages listed under it. Stock
++        // WaveOS's Settings lists them in a second column beside the sidebar instead.
++        delegate: Column {
++            id: entry
+ 
+             required property int index
+             required property var model
+@@ -156,24 +180,40 @@
+             required property int depth
+             required property bool isKCM
+             required property string iconName
++            required property bool showDefaultIndicator
++            required property QtObject auxiliaryAction
+ 
+-            text: model.display
+-            icon.name: iconName
+-
+-            showArrow: {
++            readonly property bool hasPages: {
+                 if (!isCategory) {
+                     return false;
+                 }
+-                const modelIndex = delegate.ListView.view.model.index(index, 0)
+-                return delegate.ListView.view.model.rowCount(modelIndex) > 1
++                const view = entry.ListView.view;
++                return view.model.rowCount(view.model.index(index, 0)) > 1;
+             }
++            readonly property bool expanded: hasPages && !mainColumn.searchMode && systemsettings.activeCategoryRow === index
++
++            width: ListView.view?.width ?? 0
++
++        CategoryItem {
++            id: delegate
++
++            width: entry.width
++            showDefaultIndicator: entry.showDefaultIndicator
++            auxiliaryAction: entry.auxiliaryAction
++            expanded: entry.expanded
++
++            text: model.display
++            icon.name: iconName
++
++            showArrow: entry.hasPages
+             // Only indent subcategory icons in the search view
+             leadingPadding: (depth > 1 && searchField.text.length > 0) ? (( depth - 1 ) * Kirigami.Units.iconSizes.smallMedium) + Kirigami.Units.largeSpacing : 0
+ 
+             hoverEnabled: !isCategory || !mainColumn.searchMode
+             enabled: !isCategory || !mainColumn.searchMode
+ 
+-            highlighted: ListView.isCurrentItem
++            // An open category is not itself the selection; one of its pages is.
++            highlighted: entry.ListView.isCurrentItem && !entry.expanded
+ 
+             onClicked: {
+                 if (!enabled) { return; }
+@@ -206,5 +246,30 @@
+                 }
+             }
+         }
++
++            Repeater {
++                model: entry.expanded ? systemsettings.subCategoryModel : null
++
++                delegate: CategoryItem {
++                    id: page
++
++                    required property int index
++                    required property var model
++                    required property string iconName
++
++                    width: entry.width
++                    text: model.display
++                    icon.name: iconName
++                    // Set in under the category they belong to.
++                    leadingPadding: Kirigami.Units.iconSizes.smallMedium
++
++                    highlighted: index === systemsettings.activeSubCategoryRow
++
++                    onClicked: systemsettings.loadModule(systemsettings.subCategoryModel.index(index, 0))
++                    Keys.onEnterPressed: clicked();
++                    Keys.onReturnPressed: clicked();
++                }
++            }
++        }
+     }
+ }
+diff -ru a/app/qml/CategoryItem.qml b/app/qml/CategoryItem.qml
+--- a/app/qml/CategoryItem.qml	2026-10-06 10:21:40.167587777 +0000
++++ b/app/qml/CategoryItem.qml	2026-10-07 09:33:12.443423947 +0000
+@@ -12,6 +12,8 @@
+     id: delegate
+ 
+     property bool showArrow: false
++    // WaveOS: this row's pages are listed under it; its arrow points down at them.
++    property bool expanded: false
+     property bool selected: delegate.highlighted || delegate.pressed
+     property bool isSearching: false
+     property real leadingPadding: 0
+@@ -20,6 +22,29 @@
+ 
+     width: ListView.view?.width ?? 0
+ 
++    // WaveOS: a row of a WaveOS sidebar, to the "Sidebars" page of the the design kit in Figma. The
++    // selection is a soft rounded bar set in from the sidebar's edges, lighter than what
++    // is behind it rather than in the accent colour, so the text on it keeps its colour.
++    readonly property real selectionInset: 10
++    readonly property real selectionRadius: 8
++    readonly property real rowHeight: 32
++    readonly property real selectedTint: 0.12
++    readonly property real hoveredTint: 0.06
++
++    leftInset: selectionInset
++    rightInset: selectionInset
++    topInset: 0
++    bottomInset: 0
++    leftPadding: selectionInset + 4
++    rightPadding: selectionInset + 2
++    topPadding: Math.max(0, (rowHeight - titleItem.implicitHeight) / 2)
++    bottomPadding: topPadding
++
++    background: Rectangle {
++        radius: delegate.selectionRadius
++        color: Qt.alpha(Kirigami.Theme.textColor, delegate.selected ? delegate.selectedTint : (delegate.hovered ? delegate.hoveredTint : 0))
++    }
++
+     Accessible.name: text
+     Accessible.onPressAction: clicked()
+ 
+@@ -32,7 +57,9 @@
+             Layout.leftMargin: delegate.leadingPadding
+             icon: icon.fromControlsIcon(delegate.icon)
+             title: delegate.text
+-            selected: delegate.selected
++            font.weight: Font.Medium
++            // WaveOS: never the colours for text on the accent colour; see `background`.
++            selected: false
+         }
+ 
+         Rectangle {
+@@ -110,8 +137,9 @@
+             Layout.preferredHeight: Kirigami.Units.iconSizes.small
+ 
+             opacity: delegate.showArrow ? 0.7 : 0.0
++            rotation: delegate.expanded ? 90 : 0
+             source: LayoutMirroring.enabled ? "go-next-symbolic-rtl" : "go-next-symbolic"
+-            selected: delegate.selected
++            selected: false
+             visible: !delegate.auxiliaryAction?.visible ?? true
+         }
+     }
+diff -ru a/app/qml/Main.qml b/app/qml/Main.qml
+--- a/app/qml/Main.qml	2026-10-06 10:21:40.167838289 +0000
++++ b/app/qml/Main.qml	2026-10-07 09:33:12.447481380 +0000
+@@ -29,8 +29,8 @@
+             right: parent.right
+         }
+         Kirigami.Theme.inherit: false
+-        Kirigami.Theme.colorSet: Kirigami.Theme.Header
+-        color: Kirigami.Theme.backgroundColor
++        Kirigami.Theme.colorSet: Kirigami.Theme.Window
++        color: Kirigami.Theme.alternateBackgroundColor
+         width: separator.width
+         height: sideBar.pageStack.currentItem?.header.height
+     }
+@@ -44,6 +44,8 @@
+ 
+     Kirigami.Separator {
+         z: 1
++        // WaveOS: the sidebar meets the page with a change of colour, not a rule.
++        visible: false
+         anchors {
+             top: parent.top
+             topMargin: Kirigami.Units.largeSpacing
+@@ -57,6 +59,7 @@
+     Kirigami.Separator {
+         id: separator
+         z: 1
++        opacity: 0
+         anchors {
+             top: parent.top
+             topMargin: sideBar.pageStack.currentItem?.header.height - Math.round(separator.width * systemsettings.devicePixelRatio) / systemsettings.devicePixelRatio
+diff -ru a/app/qml/SideBarItem.qml b/app/qml/SideBarItem.qml
+--- a/app/qml/SideBarItem.qml	2026-10-06 10:21:40.167874848 +0000
++++ b/app/qml/SideBarItem.qml	2026-10-07 09:33:12.447840205 +0000
+@@ -12,11 +12,12 @@
+ Kirigami.ApplicationItem {
+     id: root
+ 
+-    implicitWidth: wideScreen ? Kirigami.Units.gridUnit * 30 :  Kirigami.Units.gridUnit * 15
+-    wideScreen: pageStack.depth > 1 && systemsettings.width > Kirigami.Units.gridUnit * 70
++    // WaveOS: one column always; a category's pages open under it (see CategoriesPage).
++    implicitWidth: Kirigami.Units.gridUnit * 14
++    wideScreen: false
+ 
+     pageStack.initialPage: mainColumn
+-    pageStack.defaultColumnWidth: wideScreen ? root.width / 2 : root.width
++    pageStack.defaultColumnWidth: root.width
+ 
+     property alias searchMode: mainColumn.searchMode
+     readonly property real headerHeight: mainColumn.header.height
+@@ -25,9 +26,4 @@
+         id: mainColumn
+         focus: true
+     }
+-
+-    SubCategoryPage {
+-        id: subCategoryColumn
+-        enabled: pageStack.visibleItems.includes(subCategoryColumn)
+-    }
+ }

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Notes
+GenericName=Notes
+Comment=Write notes with checklists, tables and pictures, kept in folders
+Exec=waveos-notes
+Icon=org.waveos.Notes
+Categories=Qt;Office;Utility;
+Keywords=notes;note;notepad;checklist;todo;memo;writing;
+StartupWMClass=org.waveos.Notes
+StartupNotify=true

@@ -1,0 +1,7 @@
+{
+    "KPlugin": {
+        "Description": "The keyboard, pointer and pen of WaveOS's second screen",
+        "EnabledByDefault": true,
+        "Name": "WaveOS second screen input"
+    }
+}

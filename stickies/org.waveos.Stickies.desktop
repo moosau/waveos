@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Stickies
+GenericName=Notes on the Desktop
+Comment=Keep short coloured notes on your desktop
+Exec=waveos-stickies
+Icon=org.waveos.Stickies
+Categories=Qt;Utility;
+Keywords=stickies;sticky;note;post-it;memo;reminder;desktop note;
+StartupWMClass=org.waveos.Stickies
+StartupNotify=true

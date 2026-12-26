@@ -1,0 +1,54 @@
+#!/bin/sh
+# Puts the update off to a time chosen in Settings' Software Update ("Update Tonight"), or
+# takes that back. Run as root, by waveos-update-schedule@<when>.service, which the
+# desktop's user may start (50-waveos-update.rules):
+#
+#   waveos-update-schedule <when, in seconds since 1970>    update then, and restart after
+#   waveos-update-schedule cancel                            do not
+#
+# At that time a timer starts waveos-update.service, waking the computer if it is asleep.
+# waveos-update finds the time in /var/lib/waveos/update-scheduled, and restarts the computer
+# when it is done, since nobody is there to be asked.
+set -eu
+
+timer_name=waveos-update-scheduled.timer
+timer=/etc/systemd/system/$timer_name
+scheduled=/var/lib/waveos/update-scheduled
+
+case "${1:?when, or cancel}" in
+    cancel)
+        systemctl disable --now "$timer_name" 2> /dev/null || true
+        rm -f "$timer" "$scheduled"
+        systemctl daemon-reload
+        ;;
+    *[!0-9]*)
+        echo "not a time: $1" >&2
+        exit 1
+        ;;
+    *)
+        [ "$1" -gt "$(date +%s)" ] || { echo "that time has gone by" >&2; exit 1; }
+        # The timer reads the time as the clock on the wall, as the date here prints it.
+        when=$(date -d "@$1" '+%Y-%m-%d %H:%M:%S')
+        cat > "$timer.partial" << TIMER
+[Unit]
+Description=Update WaveOS at the time chosen in Settings
+
+[Timer]
+OnCalendar=$when
+AccuracySec=1s
+WakeSystem=true
+Unit=waveos-update.service
+
+[Install]
+WantedBy=timers.target
+TIMER
+        mv "$timer.partial" "$timer"
+        systemctl daemon-reload
+        systemctl enable "$timer_name"
+        systemctl restart "$timer_name"
+        mkdir -p "$(dirname "$scheduled")"
+        printf '%s\n' "$1" > "$scheduled.partial"
+        chmod 644 "$scheduled.partial"
+        mv "$scheduled.partial" "$scheduled"
+        ;;
+esac

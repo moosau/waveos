@@ -1,0 +1,6 @@
+[Unit]
+Description=Put the WaveOS update off to the time chosen in Settings (%i)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/waveos-update-schedule %i

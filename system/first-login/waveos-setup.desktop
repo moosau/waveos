@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Setup
+Comment=Welcomes an account to WaveOS the first time it logs in
+# Started at once, before the desktop: it covers the whole screen, so the first thing a
+# new account sees is the greeting, not the desktop being put in place behind it. It ends
+# straight away for an account that has been through it. Not while WaveOS runs from its disc,
+# whose account is gone at the next start: there the installer comes up instead
+# (installer/waveos-live.desktop), and this greets the account it makes.
+Exec=sh -c "grep -q boot=casper /proc/cmdline || exec /usr/bin/waveos-setup"
+X-KDE-autostart-phase=0
+NoDisplay=true

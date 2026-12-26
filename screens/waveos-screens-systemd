@@ -1,0 +1,89 @@
+#!/usr/bin/python3
+# The account's systemd, as far as the second desktop's programs need it. Started by
+# waveos-screens-session on that desktop's own message bus, which has no systemd on it.
+#
+# A snap (Firefox) will not start outside a systemd scope of its own, and asks for one
+# over the message bus it was given; without an answer it ends with "is not a snap
+# cgroup". Programs launched by the dock ask for one too. This passes those requests on
+# to the account's systemd, and the job-finished signals the requester waits for back.
+# Scopes only: a scope holds a process that is already running, on this desktop. A
+# service would be started by systemd, with the main desktop's surroundings, and open
+# there.
+import os
+import sys
+
+from gi.repository import Gio, GLib
+
+NAME = "org.freedesktop.systemd1"
+PATH = "/org/freedesktop/systemd1"
+MANAGER = "org.freedesktop.systemd1.Manager"
+
+INTERFACE = """
+<node>
+  <interface name="org.freedesktop.systemd1.Manager">
+    <method name="StartTransientUnit">
+      <arg type="s" name="name" direction="in"/>
+      <arg type="s" name="mode" direction="in"/>
+      <arg type="a(sv)" name="properties" direction="in"/>
+      <arg type="a(sa(sv))" name="aux" direction="in"/>
+      <arg type="o" name="job" direction="out"/>
+    </method>
+    <method name="Subscribe"/>
+    <method name="Unsubscribe"/>
+    <signal name="JobRemoved">
+      <arg type="u" name="id"/>
+      <arg type="o" name="job"/>
+      <arg type="s" name="unit"/>
+      <arg type="s" name="result"/>
+    </signal>
+  </interface>
+</node>
+"""
+
+
+def main():
+    runtime = os.environ.get("WAVEOS_REAL_RUNTIME")
+    if not runtime:
+        sys.exit("waveos-screens-systemd: WAVEOS_REAL_RUNTIME is not set")
+    account = Gio.DBusConnection.new_for_address_sync(
+        "unix:path=%s/bus" % runtime,
+        Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+        None,
+        None,
+    )
+    here = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    # systemd says when a job is done only to those that have asked to hear it.
+    account.call_sync(NAME, PATH, MANAGER, "Subscribe", None, None, Gio.DBusCallFlags.NONE, -1, None)
+    account.signal_subscribe(
+        NAME, MANAGER, "JobRemoved", PATH, None, Gio.DBusSignalFlags.NONE,
+        lambda _c, _s, path, iface, signal, params: here.emit_signal(None, path, iface, signal, params),
+    )
+
+    def called(_connection, _sender, _path, _iface, method, params, invocation):
+        if method in ("Subscribe", "Unsubscribe"):
+            invocation.return_value(None)
+            return
+        if method != "StartTransientUnit" or not params[0].endswith(".scope"):
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.NotSupported", "only scopes")
+            return
+
+        def done(source, result):
+            try:
+                invocation.return_value(source.call_finish(result))
+            except GLib.Error as error:
+                name = Gio.DBusError.get_remote_error(error) or "org.freedesktop.DBus.Error.Failed"
+                Gio.DBusError.strip_remote_error(error)
+                invocation.return_dbus_error(name, error.message)
+
+        account.call(NAME, PATH, MANAGER, method, params, GLib.VariantType("(o)"),
+                     Gio.DBusCallFlags.NONE, -1, None, done)
+
+    info = Gio.DBusNodeInfo.new_for_xml(INTERFACE).interfaces[0]
+    here.register_object(PATH, info, called, None, None)
+    loop = GLib.MainLoop()
+    Gio.bus_own_name_on_connection(here, NAME, Gio.BusNameOwnerFlags.NONE, None, lambda *_: loop.quit())
+    loop.run()
+
+
+if __name__ == "__main__":
+    main()

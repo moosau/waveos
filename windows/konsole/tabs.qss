@@ -1,0 +1,40 @@
+/* Installed as /usr/share/konsole/waveos-tabs.qss, Konsole's tab bar style (konsolerc's
+   TabBar group). Terminal's tabs are the window tab bar WaveOS gives its apps, which
+   WaveOS's Files draws too (files/): a bar under the title bar, the tabs sharing its width, the one
+   shown on a pill with its name in semibold, the others' names grey, a cross at each tab's
+   start. The colours are the system's own, so it follows Light and Dark: the bar the
+   alternate background (244 or 41 grey), the pill a button's (white or 58 grey). */
+
+QTabBar {
+    background: palette(alternate-base);
+    border-top: 1px solid palette(mid);
+    font-size: 12px;
+}
+QTabBar::tab {
+    background: transparent;
+    color: palette(placeholder-text);
+    min-height: 20px;
+    margin: 5px 2px 6px 2px;
+    padding: 0px 10px;
+    border: none;
+    border-radius: 6px;
+}
+QTabBar::tab:hover:!selected {
+    background: palette(midlight);
+}
+QTabBar::tab:selected {
+    background: palette(button);
+    color: palette(window-text);
+    font-weight: 600;
+}
+QTabBar::close-button {
+    subcontrol-position: left;
+    image: url(/usr/share/konsole/waveos-tab-close.svg);
+    width: 12px;
+    height: 12px;
+    margin-left: 2px;
+}
+QTabBar::close-button:hover {
+    background: palette(mid);
+    border-radius: 3px;
+}

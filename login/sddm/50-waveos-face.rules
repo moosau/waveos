@@ -1,0 +1,7 @@
+// The person at the computer can set their own login picture. The login screen
+// cannot read a home directory, so the copy has to be made as root.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.waveos.set-face" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});

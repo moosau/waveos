@@ -1,0 +1,20 @@
+#!/bin/sh
+# Logs an account in when the computer starts, or stops doing so, for Settings > Users &
+# Groups' "Automatically log in as": SDDM's [Autologin] in a settings file of its own, which
+# sorts after the others so it wins. Only an account of a person (a number of 1000 or more)
+# can be named. Run as root (Settings runs it through pkexec, which asks for an
+# administrator).
+#   waveos-autologin <account>|off
+set -eu
+own=/etc/sddm.conf.d/95-waveos-autologin.conf
+who=${1:?an account, or off}
+
+if [ "$who" = off ]; then
+    rm -f "$own"
+    exit 0
+fi
+number=$(id -u "$who" 2>/dev/null) || { echo "no account $who" >&2; exit 2; }
+[ "$number" -ge 1000 ] || { echo "$who is not a person's account" >&2; exit 2; }
+install -d /etc/sddm.conf.d
+printf '# Written by waveos-autologin (Settings > Users & Groups).\n[Autologin]\nUser=%s\nSession=plasma\n' "$who" > "$own"
+chmod 644 "$own"

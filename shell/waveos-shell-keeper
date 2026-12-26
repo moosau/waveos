@@ -1,0 +1,36 @@
+#!/bin/sh
+# Starts the shell for the session, and starts it again if it ever stops while the session
+# is still there: without it, a crash took the menu bar away until the computer was
+# restarted. It gives up when the session's display is gone (a logout) or when the shell
+# keeps failing straight away, so a shell that cannot start is not started for ever.
+#   waveos-shell-keeper [arguments for waveos-shell]
+
+runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+quick=0
+# Seconds since the computer started, which do not jump when the clock is set (by the time
+# from the network as the computer starts, say), as the time of day does.
+uptime_now() {
+    cut -d. -f1 /proc/uptime
+}
+while :; do
+    started=$(uptime_now)
+    /usr/bin/waveos-shell "$@"
+    status=$?
+    # The session has ended: nothing to put the shell on.
+    case ${WAYLAND_DISPLAY:-} in
+    '') ;;
+    /*) [ -S "$WAYLAND_DISPLAY" ] || exit "$status" ;;
+    *) [ -S "$runtime/$WAYLAND_DISPLAY" ] || exit "$status" ;;
+    esac
+    if [ $(($(uptime_now) - started)) -lt 10 ]; then
+        quick=$((quick + 1))
+    else
+        quick=0
+    fi
+    if [ "$quick" -ge 5 ]; then
+        echo "waveos-shell-keeper: the shell stopped $quick times in a row as it started; leaving it" >&2
+        exit "$status"
+    fi
+    echo "waveos-shell-keeper: the shell stopped (status $status); starting it again" >&2
+    sleep 1
+done

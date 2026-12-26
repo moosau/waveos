@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Voice Memos
+GenericName=Sound Recorder
+Comment=Record, play and trim voice recordings
+Exec=waveos-voicememos
+Icon=org.waveos.VoiceMemos
+Categories=AudioVideo;Audio;Recorder;Qt;
+Keywords=voice;memo;record;recorder;microphone;audio;dictaphone;
+StartupWMClass=waveos-voicememos

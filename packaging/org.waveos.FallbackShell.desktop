@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=WaveOS Fallback Shell
+Comment=The self-contained WaveOS desktop shell (Menu Bar, Dock, Control Center, Search, Overview)
+Exec=/usr/local/bin/waveos-fallback-shell
+NoDisplay=true
+# What KWin's per-client Wayland permission checks let this shell see: the clients'
+# windows, for the Menu Bar, Dock and Overview.
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management

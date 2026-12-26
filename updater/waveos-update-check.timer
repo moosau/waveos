@@ -1,0 +1,9 @@
+[Unit]
+Description=Look for a newer release of WaveOS, at start-up and daily
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1d
+
+[Install]
+WantedBy=timers.target

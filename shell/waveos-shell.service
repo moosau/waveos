@@ -1,0 +1,19 @@
+[Unit]
+Description=WaveOS Shell
+# As soon as the desktop is there, under the splash. As one of the apps started with the
+# session it waited for all of the session, and the menu bar and the Dock came seconds after
+# the desktop.
+After=plasma-plasmashell.service plasma-kded6.service
+PartOf=graphical-session.target
+
+[Service]
+# The keeper starts the shell again if it stops.
+ExecStart=/usr/libexec/waveos-shell-keeper
+Type=exec
+ExitType=cgroup
+Restart=no
+TimeoutStopSec=5s
+Slice=session.slice
+
+[Install]
+WantedBy=plasma-core.target

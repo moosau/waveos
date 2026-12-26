@@ -1,0 +1,15 @@
+#!/bin/sh
+# Lists the systems the computer can start up from, for Settings > General > Startup Disk:
+# each of GRUB's top-level menu entries (not its submenus, its memory test or the firmware
+# settings) on a line of its own, the one it starts by default marked with a * first.
+# GRUB's menu is readable only by root; Settings runs this through pkexec, which lets the
+# person at the computer do so without a password.
+set -eu
+cfg=/boot/grub/grub.cfg
+[ -r "$cfg" ] || exit 0
+
+default=$(grub-editenv list 2>/dev/null | sed -n 's/^saved_entry=//p')
+# Top-level entries are not indented; a submenu's entries are.
+grep -E "^menuentry " "$cfg" | sed -E "s/^menuentry ['\"]([^'\"]*)['\"].*/\1/" \
+    | grep -viE 'memtest|memory test|firmware settings|uefi firmware' \
+    | awk -v d="$default" 'NR == 1 && d == "" { print "*" $0; next } $0 == d { print "*" $0; next } { print }'

@@ -1,0 +1,155 @@
+/* Firefox's new tab and home page as Browser's Start Page in WaveOS (measured from a 2x
+   capture): a light grey page (Dark: WaveOS's
+   window grey), no logo and no search box (the address field is for that), and the sites
+   most visited and pinned as Favorites: "Favorites" in 22-point bold over a grid of rounded
+   tiles 72 across, 21.7 apart, each with its name in 11-point under it, the column 728 wide
+   in the middle. Installed into each Firefox profile as chrome/userContent.css. */
+
+@-moz-document url("about:home"), url("about:newtab"), url("about:privatebrowsing") {
+    :root {
+        --newtab-background-color: light-dark(#e2e4e5, #1e1e1e) !important;
+        --newtab-background-color-secondary: light-dark(#f4f4f6, #2a2a2b) !important;
+        color-scheme: light dark;
+    }
+    body {
+        background: light-dark(#e2e4e5, #1e1e1e) !important;
+        font-family: system-ui, sans-serif !important;
+    }
+    /* Firefox's own: its logo and name, the search box, the weather, what's sponsored,
+       and the stories. */
+    .logo-and-wordmark-wrapper,
+    .logo-and-wordmark,
+    .search-wrapper,
+    .weatherInfoLink,
+    .weather,
+    .ds-column-grid > div:not(:has(.top-sites-list)),
+    .ds-column > div > div:not(:has(.top-sites-list)):not(.top-sites):not(.top-sites *),
+    .widgets-section-container,
+    .personalizeButtonWrapper,
+    .personalize-button,
+    .topic-selection-container,
+    .message-wrapper,
+    footer,
+    .wallpapers-section,
+    .top-site-outer.placeholder,
+    .top-site-outer:is(.add-button, :has(.add-button, .add-button-tile)),
+    .top-site-outer .sponsored-label {
+        display: none !important;
+    }
+    .outer-wrapper, .ds-outer-wrapper-breakpoint-override, main {
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding-inline: 0 !important;
+    }
+    .outer-wrapper, .ds-outer-wrapper-breakpoint-override {
+        display: block !important;
+        min-height: 0 !important;
+        padding-block: 0 !important;
+    }
+    .ds-top-sites, .ds-layout, .ds-column-grid, .ds-column {
+        display: block !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    main {
+        padding-top: 76px !important;
+    }
+    .non-collapsible-section,
+    .top-sites,
+    .section-top-bar {
+        width: 728px !important;
+        margin-inline: auto !important;
+    }
+    /* "Favorites", as Browser heads the grid. */
+    :is(.ds-top-sites, .non-collapsible-section:not(.ds-top-sites *)):has(.top-sites-list)::before {
+        width: 728px;
+        margin-inline: auto;
+        content: "Favorites";
+        display: block;
+        margin-bottom: 16px;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.3px;
+        color: light-dark(rgba(0, 0, 0, 0.72), rgba(255, 255, 255, 0.9));
+    }
+    .top-sites-list {
+        display: grid !important;
+        grid-template-columns: repeat(8, 72px) !important;
+        column-gap: 21.7px !important;
+        row-gap: 36px !important;
+        justify-content: start !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    .top-site-outer {
+        width: 72px !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        background: none !important;
+    }
+    .top-site-outer .top-site-inner > a,
+    .top-site-outer .top-site-button {
+        padding: 0 !important;
+    }
+    .top-site-outer .tile {
+        width: 72px !important;
+        height: 72px !important;
+        border-radius: 14px !important;
+        background: light-dark(#f2f2f2, #3a3a3c) !important;
+        border: none !important;
+        box-shadow: none !important;
+        outline: none !important;
+    }
+    /* The site's picture is the whole tile; one with none has its first letter, large and
+       white on its colour. */
+    .top-site-outer .tile :is(.icon-stack, .icon-wrapper) {
+        width: 72px !important;
+        height: 72px !important;
+        border-radius: 14px !important;
+        overflow: hidden !important;
+    }
+    .top-site-outer .tile .top-site-icon {
+        width: 100% !important;
+        height: 100% !important;
+        border-radius: 14px !important;
+        background-size: cover !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+    .top-site-outer .tile .default-icon { background-size: 40px !important; }
+    .top-site-outer .tile .letter-fallback::before,
+    .top-site-outer .tile .default-icon[data-fallback]::before {
+        font-size: 38px !important;
+        color: #ffffff !important;
+    }
+    .top-site-outer .title {
+        width: 90px !important;
+        margin-inline: -9px !important;
+        padding-top: 7px !important;
+        font-size: 11px !important;
+        text-align: center !important;
+        color: light-dark(rgba(0, 0, 0, 0.85), rgba(255, 255, 255, 0.85)) !important;
+    }
+    .top-site-outer .title .icon { display: none !important; }
+    .top-site-outer:is(:hover, :focus-within) .tile {
+        background: light-dark(#ffffff, #48484a) !important;
+    }
+    .top-site-outer .context-menu-button {
+        border-radius: 50% !important;
+    }
+}
+
+/* Firefox's own pages (settings, downloads, errors) in WaveOS's blue, not Firefox's purple. */
+@-moz-document url-prefix("about:"), url-prefix("chrome:") {
+    :root {
+        --color-accent-primary: light-dark(#007aff, #0a84ff) !important;
+        --color-accent-primary-hover: light-dark(#0070eb, #2b95ff) !important;
+        --color-accent-primary-active: light-dark(#0062cc, #409cff) !important;
+        --button-background-color-primary: light-dark(#007aff, #0a84ff) !important;
+        --button-background-color-primary-hover: light-dark(#0070eb, #2b95ff) !important;
+        --link-color: light-dark(#0068da, #419cff) !important;
+        --focus-outline-color: light-dark(rgba(0, 103, 244, 0.5), rgba(26, 136, 255, 0.55)) !important;
+    }
+}

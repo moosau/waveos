@@ -1,0 +1,18 @@
+#!/bin/sh
+# Started by KWin (--exit-with-session) as the session's shell application.
+# When the ported WaveOS shell is installed it owns the Menu Bar, Dock, Control
+# Center, Search, Notification Center and widgets; waveos-fallback-shell then runs in
+# wallpaper-only mode to paint the WaveOS Golden Gate/Aurora desktop layer.
+# Without waveos-shell, the self-contained waveos-fallback-shell runs as the whole shell.
+
+if command -v waveos-shell >/dev/null 2>&1; then
+    /usr/local/bin/waveos-fallback-shell --wallpaper-only &
+    wallpid=$!
+    trap 'kill $wallpid 2>/dev/null' EXIT TERM INT
+    waveos-shell
+    status=$?
+    kill $wallpid 2>/dev/null
+    exit $status
+fi
+
+exec /usr/local/bin/waveos-fallback-shell

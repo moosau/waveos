@@ -1,0 +1,32 @@
+#!/bin/sh
+# Chooses the system the computer starts up from, for Settings > General > Startup Disk.
+#   waveos-startup-disk default <entry>   start up from <entry> from now on
+#   waveos-startup-disk once <entry>      start up from <entry> the next time only, and restart
+# <entry> is a menu entry's title, as waveos-startup-disks lists them. GRUB is set to start
+# its saved entry (in a settings file of its own), then told which. Run as root (Settings
+# runs it through pkexec, which asks for an administrator).
+set -eu
+what=${1:?default or once}
+entry=${2:?the entry to start up from}
+own=/etc/default/grub.d/90-waveos-startup-disk.cfg
+
+# GRUB starts the entry it was told to, not always its first.
+if [ ! -e "$own" ]; then
+    install -d /etc/default/grub.d
+    printf '# Settings > General > Startup Disk chooses what starts (waveos-startup-disk).\nGRUB_DEFAULT=saved\n' > "$own"
+    update-grub >/dev/null 2>&1
+fi
+
+case "$what" in
+default)
+    grub-set-default "$entry"
+    ;;
+once)
+    grub-reboot "$entry"
+    systemctl reboot
+    ;;
+*)
+    echo "usage: waveos-startup-disk default|once <entry>" >&2
+    exit 2
+    ;;
+esac

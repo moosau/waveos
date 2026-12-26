@@ -1,0 +1,3 @@
+# Installed as /etc/xdg/kcminputrc. The one pointer.
+[Mouse]
+cursorTheme[$i]=breeze_cursors

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Photos
+GenericName=Photo Library
+Comment=Browse, organise and edit your photos and videos
+Exec=waveos-photos
+Icon=org.waveos.Photos
+Categories=Graphics;Photography;Viewer;Qt;
+Keywords=photos;pictures;images;library;albums;gallery;slideshow;edit;
+StartupWMClass=waveos-photos
+StartupNotify=true

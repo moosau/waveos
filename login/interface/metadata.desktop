@@ -1,0 +1,17 @@
+; https://github.com/uiriansan/SilentSDDM
+
+[SddmGreeterTheme]
+Name=WaveOS Login
+Description=WaveOS login screen
+Author=David Mohammed and WaveOS contributors
+Copyright=(C) 2026
+License=LGPL-2.1
+Type=sddm-theme
+Version=1.0
+Website=https://github.com/moosau/waveos
+Screenshot=preview.png
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=waveos-login
+Theme-API=2.0
+QtVersion=6

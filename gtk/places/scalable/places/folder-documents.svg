@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<defs>
+  <linearGradient id="back" x1="0" y1="34" x2="0" y2="220" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#7bc1ea"/><stop offset="1" stop-color="#5fa9da"/>
+  </linearGradient>
+  <linearGradient id="paper" x1="0" y1="56" x2="0" y2="70" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#f7f7f7"/><stop offset="1" stop-color="#d2cfce"/>
+  </linearGradient>
+  <linearGradient id="front" x1="0" y1="67" x2="0" y2="225" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#8bcef4"/><stop offset="1" stop-color="#65aedd"/>
+  </linearGradient>
+</defs>
+<path d="M11 46 Q11 34 23 34 L80 34 Q86 34 89.5 39.5 L95 48 Q96 49 98 49 L232 49 Q244 49 244 61 L244 208 Q244 220 232 220 L23 220 Q11 220 11 208 Z" fill="url(#back)"/>
+<rect x="19" y="55" width="217" height="40" rx="6" fill="url(#paper)"/>
+<rect x="11" y="67" width="233" height="158" rx="12" fill="url(#front)"/>
+<path d="M23 67.75 L232 67.75" stroke="#a4dcf9" stroke-width="1.5" stroke-linecap="round"/>
+<path fill="none" stroke="#3b8ccb" stroke-opacity="0.62" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M106 114 L138 114 L154 130 L154 182 L106 182 Z M138 114 L138 130 L154 130 M117 150 L143 150 M117 164 L143 164"/></svg>

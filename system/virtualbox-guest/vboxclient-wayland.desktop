@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=VirtualBox clipboard and drag and drop
+Comment=Shares the clipboard and dropped files with the VirtualBox host in a Wayland session
+Exec=sh -c "systemd-detect-virt | grep -qx oracle && exec VBoxClient --wayland; true"
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=1
+NoDisplay=true

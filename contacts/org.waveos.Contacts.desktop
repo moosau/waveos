@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Contacts
+GenericName=Address Book
+Comment=Keep the names, numbers and addresses of the people you know
+Exec=waveos-contacts %u
+Icon=org.waveos.Contacts
+Categories=Office;ContactManagement;Qt;
+Keywords=contacts;address book;people;phone;email;vcard;carddav;
+MimeType=text/vcard;text/x-vcard;
+StartupWMClass=waveos-contacts

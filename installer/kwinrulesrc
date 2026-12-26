@@ -1,0 +1,12 @@
+# The installer's window is kept above the dock, which otherwise lies over the buttons
+# along its bottom edge. Put in place by installer/install.sh, on the disc only.
+[General]
+count=1
+rules=waveos-installer
+
+[waveos-installer]
+Description=The installer, above the dock
+wmclass=calamares
+wmclassmatch=2
+above=true
+aboverule=2

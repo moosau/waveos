@@ -1,0 +1,29 @@
+#!/bin/sh
+# The last of MOS's old names, taken away once nothing can still need them: what MOS's
+# updater wrote to and read from while it updated this machine to WaveOS, and the links
+# left for the session that was running then (forget-mos/install.sh). Run as root, by
+# waveos-update-check, at start-up and daily; does nothing while that updater runs, and
+# nothing at all once it is all gone.
+set -eu
+
+[ -e /var/lib/mos ] || [ -e /etc/mos ] || [ -e /var/cache/mos ] || [ -L /usr/share/mos ] \
+    || [ -e /usr/libexec/mos-update ] || exit 0
+systemctl is-active --quiet mos-update.service && exit 0
+
+# The token, should the update have come by another way than forget-mos.
+if [ -f /etc/mos/update-token ] && [ ! -f /etc/waveos/update-token ]; then
+    install -Dm600 /etc/mos/update-token /etc/waveos/update-token
+fi
+
+rm -rf /var/lib/mos /var/cache/mos /etc/mos
+rm -f /var/log/mos-update.log /usr/libexec/mos-update /usr/lib/systemd/system/mos-update.service
+systemctl daemon-reload
+[ -L /usr/share/mos ] && rm -f /usr/share/mos
+
+getent passwd | while IFS=: read -r _ _ uid _ _ home _; do
+    [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] && [ -d "$home" ] || continue
+    for link in "$home/.config/mos" "$home/.local/share/mos"; do
+        [ -L "$link" ] && rm -f "$link"
+    done
+done
+exit 0

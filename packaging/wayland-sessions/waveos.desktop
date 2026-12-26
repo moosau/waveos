@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=WaveOS
+Comment=WaveOS Liquid Glass desktop (KWin + WaveOS Shell)
+Exec=/usr/local/bin/waveos-session
+Type=Application
+DesktopNames=WaveOS

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Second Screen Input
+Exec=/usr/libexec/waveos-screens-input
+NoDisplay=true
+# What lets this one program, and no other, play a keyboard and pointer into a desktop.
+X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input

@@ -1,0 +1,13 @@
+{
+    "KPlugin": {
+        "Description": "Window frame with round corners and three round buttons at the left",
+        "EnabledByDefault": true,
+        "Id": "org.waveos.decoration",
+        "License": "GPL-2.0+",
+        "Name": "WaveOS"
+    },
+    "org.kde.kdecoration3": {
+        "blur": false,
+        "recommendedBorderSize": "None"
+    }
+}

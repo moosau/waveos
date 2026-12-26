@@ -1,0 +1,447 @@
+#!/usr/bin/env python3
+"""Gives every app its WaveOS icon, wherever an icon is shown: dock, launcher, menus, windows.
+
+An app that is part of the system gets its picture from the kit (kit/, a light set and a
+dark one): the files of the icon it had are replaced by the kit's picture where they lie,
+in every icon theme, so nothing can show the old one again. Any
+other app keeps its own icon, drawn on a white rounded tile.
+
+The icons are WaveOS's two icon themes, one per appearance (the global themes name them;
+see system/fixed-look/global-themes.py). Each holds only these app icons, under the name
+each app already asks for, and takes everything else from the theme it stands on. An app
+that names its icon by a file, or borrows a shared icon, cannot be answered that way: it
+gets a copy of its launcher entry that asks for an icon of its own by name.
+
+Run as root: by install.sh, and again whenever an app is installed or removed
+(waveos-app-icons.path). Needs python3-gi, python3-pil and the SVG loader of gdk-pixbuf.
+"""
+
+import base64
+import configparser
+import fcntl
+import io
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import gi
+
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
+
+# The apps that are part of the system, by the icon name each asks for, and the kit
+# picture each gets. This is the one list of them.
+NATIVE = {
+    # Files: WaveOS's own, which asks for the file manager's standard icon.
+    "org.waveos.Files": "files",
+    "system-file-manager": "files",
+    # Store: WaveOS's own, and KDE's Discover, which it stands in for (hidden).
+    "org.waveos.Store": "store",
+    "plasmadiscover": "store",
+    "system-software-update": "store",
+    # Settings: WaveOS's own, and what is left of the two desktops' own.
+    "waveos-settings": "settings",
+    "preferences-system": "settings",
+    "systemsettings": "settings",
+    "org.gnome.Settings": "settings",
+    # Calendar, Contacts and Reminders: WaveOS's own, with pictures of WaveOS's own drawing,
+    # and the calendar and address book apps they stand in for (hidden).
+    "org.waveos.Calendar": "calendar",
+    "org.kde.merkuro.calendar": "calendar",
+    "org.kde.korganizer": "calendar",
+    "org.waveos.Contacts": "contacts",
+    "org.kde.merkuro.contact": "contacts",
+    "org.kde.kaddressbook": "contacts",
+    "org.waveos.Reminders": "reminders",
+    # The rest of what comes with the system. The kit has no picture for these yet; one
+    # put in kit/light and kit/dark under the name at the right is used from then on, and
+    # until then the app keeps its own icon, on a tile.
+    "utilities-terminal": "terminal",
+    "org.gnome.Ptyxis": "terminal",
+    "org.waveos.TextEdit": "textedit",
+    "kate": "textedit",
+    "kwrite": "textedit",
+    "org.gnome.TextEditor": "textedit",
+    "accessories-calculator": "calculator",
+    "org.gnome.Calculator": "calculator",
+    "org.gnome.clocks": "clock",
+    "org.waveos.Clock": "clock",
+    # Notes and Stickies: WaveOS's own, with pictures of WaveOS's own drawing.
+    "org.waveos.Notes": "notes",
+    "org.waveos.Stickies": "stickies",
+    "org.gnome.font-viewer": "fontbook",
+    "org.waveos.FontBook": "fontbook",
+    "org.waveos.Weather": "weather",
+    "org.waveos.Dictionary": "dictionary",
+    "org.waveos.VoiceMemos": "voicememos",
+    "org.gnome.DiskUtility": "diskutility",
+    "partitionmanager": "diskutility",
+    "utilities-system-monitor": "activitymonitor",
+    # Console and System Information: WaveOS's own, with pictures of WaveOS's own drawing.
+    "org.waveos.Console": "console",
+    "org.waveos.SystemInformation": "systeminformation",
+    "net.nokyan.Resources": "activitymonitor",
+    "org.waveos.Preview": "preview",
+    "org.gnome.Loupe": "preview",
+    "org.gnome.Papers": "preview",
+    # Passwords: WaveOS's own (also its Keyring Access), and the keyring managers it
+    # stands in for.
+    "org.waveos.Passwords": "passwords",
+    "org.gnome.seahorse.Application": "passwords",
+    "kwalletmanager": "passwords",
+    "help-browser": "help",
+    "org.gnome.Yelp": "help",
+    # Music: WaveOS's own, and KDE's Elisa, which it stands in for (hidden).
+    "org.waveos.Music": "music",
+    "elisa": "music",
+    # Photos: WaveOS's own; its picture is WaveOS's drawing (kit/*/photos.png).
+    "org.waveos.Photos": "photos",
+    "spectacle": "screenshot",
+    "skanpage": "imagecapture",
+    "org.remmina.Remmina": "screensharing",
+    "ark": "archiveutility",
+    "haruna": "videoplayer",
+    # Browser: Firefox, made to look like it (gtk/firefox). The Snap's entry names its icon
+    # by a file, so it is given this name (NATIVE_ENTRY_ICONS).
+    "firefox": "browser",
+}
+
+# Launcher entries that name their icon by a file rather than by a name, given the name of
+# their system app's icon above instead.
+NATIVE_ENTRY_ICONS = {
+    "firefox_firefox.desktop": "firefox",
+}
+
+# What those apps are called in WaveOS, where that is not what they call themselves, by the
+# name of their launcher entry.
+NATIVE_NAMES = {
+    "org.kde.konsole.desktop": "Terminal",
+    "org.kde.haruna.desktop": "Video Player",
+    "firefox_firefox.desktop": "Browser",
+    "firefox.desktop": "Browser",
+    # Plain names for the apps that do its apps' work.
+    # (Elisa is not one any more: WaveOS's own Music hides it, music/install.sh. A renamed
+    # copy of its entry here would have shown it again.)
+    # (Spectacle is not one: it is hidden, its work done by the shell's own screenshots.
+    # A copy of its entry here would have shown it again: system/hidden-apps. Nor are KDE's
+    # System Monitor and Partition Manager, hidden for WaveOS's own Activity Monitor and
+    # Disk Utility: activitymonitor/ and diskutility/.)
+    "org.kde.skanpage.desktop": "Image Capture",
+    "org.remmina.Remmina.desktop": "Screen Sharing",
+    "org.kde.ark.desktop": "Archive Utility",
+}
+
+
+# The window class an app's windows really have, where its launcher entry names another:
+# Konsole's says "konsole", but under Wayland its windows are "org.kde.konsole", and the
+# Dock, which matches windows to their pinned icon by it, then put a Terminal window
+# started from anywhere but the Dock at the Dock's end, apart from its pinned icon.
+WINDOW_CLASSES = {
+    "org.kde.konsole.desktop": "org.kde.konsole",
+}
+
+KIT = Path("/usr/share/waveos/icons")
+# Each appearance's icon theme: the kit set that goes with it, and the theme that every
+# icon it does not hold itself is taken from. Dark keeps the coloured pictures too, as
+# WaveOS draws its own icons in both appearances; only the symbolic icons it takes from
+# Breeze Dark turn light.
+THEMES = {"WaveOS": ("light", "breeze"), "WaveOS-dark": ("light", "breeze-dark")}
+KIT_SETS = ["light", "dark"]
+# The one directory of those themes, holding app icons that are drawn at any size.
+APP_FOLDER = "apps"
+INDEX = """[Icon Theme]
+Name={name}
+Comment=The app icons of WaveOS
+Inherits=WaveOS-places,{base},hicolor
+Directories={folder}
+
+[{folder}]
+Context=Applications
+Type=Scalable
+Size=256
+MinSize=8
+MaxSize=1024
+"""
+PACKAGED_ICONS = Path("/usr/share/icons")
+OVERRIDES = Path("/usr/local/share")
+TILED = KIT / "tiled"
+
+# Where launcher entries are, first found wins, as the desktop reads them.
+APP_FOLDERS_BY_PRIORITY = [
+    OVERRIDES / "applications",
+    Path("/usr/share/applications"),
+    Path("/var/lib/flatpak/exports/share/applications"),
+    Path("/var/lib/snapd/desktop/applications"),
+]
+# Marks a launcher entry this program wrote, so it is never taken for an app's own.
+GENERATED_MARK = "X-WaveOS-Icon-Entry"
+# Where an app's own icon is looked for when it is named, most particular first.
+SOURCE_THEMES = ["breeze", "hicolor", "Adwaita"]
+PIXMAPS = Path("/usr/share/pixmaps")
+PICTURE_TYPES = [".svg", ".svgz", ".png", ".xpm"]
+PUT_ASIDE = ".stock"
+DRAWING = (
+    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+    'width="{side}" height="{side}" viewBox="0 0 {side} {side}">'
+    '<image width="{side}" height="{side}" xlink:href="data:image/png;base64,{picture}"/></svg>'
+)
+
+# The tile, as shares of the picture's side: how much of it the tile covers, how much of
+# the tile the icon covers, and how round the tile's corners are. The tile fills the
+# picture, as the kit's do; whatever shows an icon gives it its room.
+SIDE = 512
+TILE_SHARE = 1.0
+ICON_SHARE = 0.74
+CORNER_SHARE = 0.225
+TILE = (255, 255, 255, 255)
+TILE_EDGE = (0, 0, 0, 20)
+# Drawn this many times larger and reduced, for smooth corners.
+OVERSAMPLE = 4
+
+
+def load(path, side):
+    """A picture file of any kind, as an image `side` across."""
+    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), side, side, True)
+    ok, data = pixbuf.save_to_bufferv("png", [], [])
+    return Image.open(io.BytesIO(data)).convert("RGBA") if ok else None
+
+
+def own_icon(name):
+    """The file an app's icon comes from: a path, or a name looked up in the themes."""
+    if name.startswith("/"):
+        return Path(name) if Path(name).is_file() else None
+    found = []
+    for theme in SOURCE_THEMES:
+        for kind in PICTURE_TYPES:
+            found += [p for p in (PACKAGED_ICONS / theme).glob(f"**/{name}{kind}") if "symbolic" not in p.parts]
+        if found:
+            break
+    if not found:
+        found = [PIXMAPS / (name + kind) for kind in PICTURE_TYPES if (PIXMAPS / (name + kind)).is_file()]
+    if not found:
+        return None
+    # A drawing scales to any size; among pictures the largest file is the largest icon.
+    drawings = [p for p in found if p.suffix in (".svg", ".svgz")]
+    return drawings[0] if drawings else max(found, key=lambda p: p.stat().st_size)
+
+
+def on_tile(icon):
+    big = SIDE * OVERSAMPLE
+    tile_side = round(big * TILE_SHARE)
+    inset = (big - tile_side) // 2
+    picture = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    ImageDraw.Draw(picture).rounded_rectangle(
+        [inset, inset, inset + tile_side, inset + tile_side],
+        radius=round(tile_side * CORNER_SHARE),
+        fill=TILE,
+        outline=TILE_EDGE,
+        width=OVERSAMPLE,
+    )
+    picture = picture.resize((SIDE, SIDE), Image.LANCZOS)
+    icon_side = round(SIDE * TILE_SHARE * ICON_SHARE)
+    icon = icon.resize((icon_side, icon_side), Image.LANCZOS)
+    picture.alpha_composite(icon, ((SIDE - icon_side) // 2, (SIDE - icon_side) // 2))
+    return picture
+
+
+def entries():
+    """Every app's launcher entry: {id: path}, as the desktop resolves them."""
+    found = {}
+    for folder in APP_FOLDERS_BY_PRIORITY:
+        for path in sorted(folder.glob("*.desktop")):
+            if GENERATED_MARK in path.read_text(encoding="utf-8", errors="replace"):
+                continue
+            found.setdefault(path.name, path)
+    return found
+
+
+def icon_of(path):
+    entry = configparser.RawConfigParser(strict=False, interpolation=None)
+    entry.optionxform = str
+    try:
+        entry.read(path, encoding="utf-8")
+        section = entry["Desktop Entry"]
+    except (configparser.Error, KeyError, UnicodeDecodeError):
+        return None
+    if section.get("Type") != "Application" or section.get("NoDisplay", "false").lower() == "true":
+        return None
+    return section.get("Icon")
+
+
+# What this run has put in place, so that what an earlier run put there and this one did
+# not can be taken away at the end. Nothing is taken away first: a desktop that is
+# running reads the icons and entries while this works, and one that finds an app's
+# entry or icon missing for that minute shows it blank until it is restarted.
+written = set()
+
+
+def atomically(target, write):
+    """Writes `target` by way of a file beside it, so that it is never seen half there or
+    missing: `write` is given the path to write to."""
+    passing = target.with_name("." + target.name + ".new")
+    if passing.is_symlink() or passing.exists():
+        passing.unlink()
+    write(passing)
+    os.replace(passing, target)
+    written.add(target)
+
+
+def prepare():
+    """The themes' folders and index files, as this run needs them."""
+    for theme, (_, base) in THEMES.items():
+        (PACKAGED_ICONS / theme / APP_FOLDER).mkdir(parents=True, exist_ok=True)
+        index = INDEX.format(name=theme, base=base, folder=APP_FOLDER)
+        atomically(PACKAGED_ICONS / theme / "index.theme", lambda path: path.write_text(index, encoding="utf-8"))
+    TILED.mkdir(parents=True, exist_ok=True)
+
+
+def sweep():
+    """Takes away what an earlier run put in place and this one did not."""
+    left = [icon for theme in THEMES for icon in (PACKAGED_ICONS / theme / APP_FOLDER).glob("*")]
+    left += [entry for entry in (OVERRIDES / "applications").glob("*.desktop")
+             if GENERATED_MARK in entry.read_text(encoding="utf-8", errors="replace")]
+    left += list(TILED.glob("*.png"))
+    for path in left:
+        if path not in written:
+            path.unlink(missing_ok=True)
+
+
+def place(name, picture_by_set):
+    """Makes `name` resolve to those pictures: {light or dark: file}."""
+    for theme, (kit_set, _) in THEMES.items():
+        link = PACKAGED_ICONS / theme / APP_FOLDER / (name + ".png")
+        atomically(link, lambda path, to=picture_by_set[kit_set]: path.symlink_to(to))
+
+
+def has_picture(kit_picture):
+    return all((KIT / kit_set / (kit_picture + ".png")).is_file() for kit_set in KIT_SETS)
+
+
+def replace(name, kit_picture):
+    """Puts the kit's picture in the place of every packaged icon called `name`, in every
+    icon theme: the file that was there is deleted and a new one written at its path. Its
+    package is told the file is no longer its own, so an update does not bring it back."""
+    for kind in PICTURE_TYPES:
+        # Where an icon of that name is, or was before an earlier run took it away.
+        there = set(PACKAGED_ICONS.glob(f"*/**/{name}{kind}"))
+        there |= {Path(str(gone)[: -len(PUT_ASIDE)]) for gone in PACKAGED_ICONS.glob(f"*/**/{name}{kind}{PUT_ASIDE}")}
+        for icon in sorted(there):
+            theme = icon.parts[len(PACKAGED_ICONS.parts)]
+            if "symbolic" in icon.parts or icon.is_symlink() or theme in THEMES:
+                continue
+            aside = Path(str(icon) + PUT_ASIDE)
+            listed = subprocess.run(["dpkg-divert", "--list", str(icon)], capture_output=True, text=True).stdout
+            if not listed.strip():
+                subprocess.run(["dpkg-divert", "--quiet", "--rename", "--divert", str(aside), "--add", str(icon)], check=False)
+            # The old icon itself.
+            aside.unlink(missing_ok=True)
+
+            # Every theme gets the coloured picture, the dark appearance's too (see THEMES).
+            picture = KIT / "light" / (kit_picture + ".png")
+            if kind == ".png":
+                # At the size its directory is for, as "48x48" or "48" in its path.
+                sizes = [int(part.split("x")[0]) for part in icon.parts if part.split("x")[0].isdigit()]
+                side = sizes[0] if sizes else SIDE
+                Image.open(picture).convert("RGBA").resize((side, side), Image.LANCZOS).save(icon)
+            elif kind == ".svg":
+                # A drawing that is the picture, so that it is still a file of this kind.
+                packed = base64.b64encode(picture.read_bytes()).decode("ascii")
+                icon.write_text(DRAWING.format(side=SIDE, picture=packed), encoding="utf-8")
+            else:
+                icon.unlink(missing_ok=True)
+
+
+def entry_with(path, icon=None, name=None, keyword=None):
+    """A copy of the launcher entry at `path`, among the overrides, asking for that icon,
+    called that name, or found by that word too."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if icon:
+        # The app's icon is the first in the entry; later ones are its actions'.
+        text = re.sub(r"(?m)^Icon=.*$", "Icon=" + icon, text, count=1)
+    if name:
+        # The app's name is the first in the entry; later ones are its actions'. Names in
+        # other languages go, so that this one is shown in all of them.
+        head, mark, actions = text.partition("\n[Desktop Action")
+        head = re.sub(r"(?m)^Name\[[^\n]*\n", "", head)
+        head = re.sub(r"(?m)^Name=.*$", "Name=" + name, head, count=1)
+        text = head + mark + actions
+    if keyword:
+        head, mark, actions = text.partition("\n[Desktop Action")
+        head, had = re.subn(r"(?m)^Keywords=(.*?);?[ \t]*$", lambda line: f"Keywords={line[1]};{keyword};", head, count=1)
+        if not had:
+            head = re.sub(r"(?m)^(Name=.*)$", lambda line: f"{line[1]}\nKeywords={keyword};", head, count=1)
+        text = head + mark + actions
+    if path.name in WINDOW_CLASSES:
+        text = re.sub(r"(?m)^StartupWMClass=.*$", "StartupWMClass=" + WINDOW_CLASSES[path.name], text, count=1)
+    text = text.replace("[Desktop Entry]", f"[Desktop Entry]\n{GENERATED_MARK}=true", 1)
+    target = OVERRIDES / "applications" / path.name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    atomically(target, lambda passing: passing.write_text(text, encoding="utf-8"))
+
+
+def tiled_icon(entry_id, path, tiled):
+    """Puts the icon of the app at `path` on a tile, unless it is a system app's or was
+    done already (`tiled`). Gives the icon name the app's entry must ask for instead of
+    its own, if it must."""
+    icon = icon_of(path)
+    if not icon or has_picture(NATIVE.get(icon, "")):
+        return None
+    source = own_icon(icon)
+    if not source:
+        return None
+    # An icon can be answered under its own name only if that name is an app's. One named
+    # by a file, or borrowed from the icons everything shares (a keyboard, an "i"), is
+    # given a name of its own, after the app, and the app an entry asking for that; the
+    # shared icon stays as it is for everything else that shows it.
+    own_name = not icon.startswith("/") and ("apps" in source.parts or source.parent == PIXMAPS)
+    name = icon if own_name else "waveos-app-" + Path(entry_id).stem
+    if name not in tiled:
+        try:
+            picture = on_tile(load(source, round(SIDE * TILE_SHARE * ICON_SHARE)))
+        except Exception:  # A picture that cannot be read keeps the icon it has.
+            return None
+        target = TILED / (name + ".png")
+        atomically(target, lambda passing: picture.save(passing, format="PNG"))
+        place(name, {kit_set: target for kit_set in KIT_SETS})
+        tiled.add(name)
+    return None if own_name else name
+
+
+def main():
+    if os.geteuid() != 0:
+        sys.exit("run as root")
+    # One run at a time: install.sh runs this while installing packages wakes
+    # waveos-app-icons.path, and two runs writing the same files beside each other fail.
+    lock = open("/run/waveos-app-icons.lock", "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    prepare()
+
+    for name, kit_picture in NATIVE.items():
+        if has_picture(kit_picture):
+            replace(name, kit_picture)
+            place(name, {kit_set: KIT / kit_set / (kit_picture + ".png") for kit_set in KIT_SETS})
+
+    tiled = set()
+    for entry_id, path in entries().items():
+        native = NATIVE_ENTRY_ICONS.get(entry_id)
+        icon = native if native and has_picture(NATIVE.get(native, "")) else tiled_icon(entry_id, path, tiled)
+        name = NATIVE_NAMES.get(entry_id)
+        if icon or name or entry_id in WINDOW_CLASSES:
+            entry_with(path, icon=icon, name=name)
+    sweep()
+
+    # The themes' own lists of what they hold, where they keep one: icons were put aside.
+    for theme in PACKAGED_ICONS.iterdir():
+        if (theme / "icon-theme.cache").is_file():
+            subprocess.run(["gtk-update-icon-cache", "--quiet", "--force", str(theme)], check=False)
+    # Tell what is running that the icons changed.
+    for theme in THEMES:
+        os.utime(PACKAGED_ICONS / theme)
+    subprocess.run(["update-desktop-database", "--quiet", str(OVERRIDES / "applications")], check=False)
+
+
+if __name__ == "__main__":
+    main()

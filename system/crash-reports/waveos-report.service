@@ -1,0 +1,7 @@
+[Unit]
+Description=Write down what has gone wrong on this computer lately
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/waveos-report
+Nice=10

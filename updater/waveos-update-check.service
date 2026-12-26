@@ -1,0 +1,8 @@
+[Unit]
+Description=Look for a newer release of WaveOS
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/waveos-update-check

@@ -1,0 +1,576 @@
+#!/usr/bin/env python3
+"""Makes a video wallpaper one this computer plays smoothly, for the screen saver and the
+lock screen.
+
+    waveos-film prepare <video> <width> <height> [drawn-by-processor]
+        for a screen (the largest) of that many pixels
+    waveos-film struggled <video> <width> <height> [drawn-by-processor]
+        it was seen to stick while it played
+
+A film can ask for more than a screen shows: a 4K film at 240 frames a second, held in five
+temporal layers (15, 30, 60, 120, 240 a second, none of which needs one above it), is two
+billion pixels a second, which hardly any computer decodes, and the picture sticks. Here:
+
+  level 0  the film as it is, or with the layers over 60 frames a second left out where it
+           has them: the same pictures, not encoded again.
+  level 1  as large as the screen shows it, in H.264, which every graphics chip decodes
+  level 2  the same at 30 frames a second
+  level 3  no more than 1080 lines, at 30
+  level 4  no more than 720 lines, at 30
+  level 5  none: the still picture
+
+The first level this computer decodes with room to spare (from level 2 where it has no
+graphics chip, and draws with the processor too) is left as playback/<name>.mp4, for
+Wallpapers::video() to find, with playback/<name>.json saying how it was made. Until there is
+a film the still is shown, and the still it stays where nothing can be made.
+
+Making one takes minutes, so it is done a minute of film at a time, each kept when it is done
+(playback/<name>.partial/): a logout or a crash loses no more than one. It waits, and is asked
+again later (exit status 75), while the computer runs on its battery, while the disk has too
+little room, and while another of these is at work, for which playback/.lock is held.
+
+A verdict is not for ever. A test that fails is made again before it is believed, as the
+computer may only have been busy; a level that sticks on two showings within a week gives way
+to the next; and with a new release of WaveOS, or after four weeks, the film as it is gets
+another chance.
+
+Without ffmpeg only the layers can be cut, which needs nothing: that is played untried, and
+the player itself (Film.qml) falls back on the still where it sticks.
+"""
+
+import fcntl
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "waveos/wallpapers"
+PLAYBACK = DATA / "playback"
+STILLS = DATA / "stills"
+MOST_FRAMES = 60
+# Decoded this many times faster than it plays, there is room for drawing it and for the
+# rest of the computer; measured over this many seconds of the film.
+ROOM = 2.0
+SAMPLE = 6
+TRIES = 3
+# A test not over by then is lost; a decoder that hangs would never be.
+TEST_LIMIT = 10
+STRIKES = 2
+STRIKES_WITHIN = 7 * 86400
+BELIEVED_FOR = 28 * 86400
+LAST = 5
+RELEASE = Path("/usr/share/waveos/VERSION")
+POWER = Path("/sys/class/power_supply")
+# Encoded a minute at a time, and of a long film no more than its first minutes, which then go
+# round. Nothing is written unless this much stays free beside it.
+PIECE = 60
+LONGEST = 8 * 60
+LEFT_FREE = 3 * 2**30
+# What fails this often, for a reason of its own, is not tried again until the verdict is old.
+FAILURES = 2
+# "Ask again later": sysexits.h's EX_TEMPFAIL.
+LATER = 75
+
+
+class Later(Exception):
+    """It cannot be done now, through no fault of the film's."""
+
+
+class TooLarge(Exception):
+    """At this level it comes to more than it is worth."""
+
+
+# ---- cutting the layers ---------------------------------------------------------------
+
+def boxes(data, start, end):
+    while start + 8 <= end:
+        size, kind = struct.unpack_from(">I4s", data, start)
+        head = 8
+        if size == 1:
+            size, head = struct.unpack_from(">Q", data, start + 8)[0], 16
+        elif size == 0:
+            size = end - start
+        if size < head:
+            return
+        yield kind, start + head, start + size
+        start += size
+
+
+def child(data, area, *path):
+    for wanted in path:
+        area = next(((a, b) for kind, a, b in boxes(data, *area) if kind == wanted), None)
+        if area is None:
+            return None
+    return area
+
+
+def box(kind, *parts):
+    body = b"".join(parts)
+    return struct.pack(">I4s", len(body) + 8, kind) + body
+
+
+def table(data, area, form):
+    """The rows of a full box: version, flags and a count, then rows of `form`."""
+    count = struct.unpack_from(">I", data, area[0] + 4)[0]
+    return [struct.unpack_from(form, data, area[0] + 8 + i * struct.calcsize(form)) for i in range(count)]
+
+
+def runs(values):
+    out = []
+    for value in values:
+        if out and out[-1][1] == value:
+            out[-1][0] += 1
+        else:
+            out.append([1, value])
+    return out
+
+
+def thin(source, target, most=MOST_FRAMES):
+    """Writes `target` with only the layers of `source` up to `most` frames a second. False,
+    and nothing is written, when it has no such layers or needs none taken out."""
+    import mmap
+    with source.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        whole = (0, len(data))
+        moov = child(data, whole, b"moov")
+        if not moov:
+            return False
+        for kind, a, b in boxes(data, *moov):
+            if kind != b"trak":
+                continue
+            handler = child(data, (a, b), b"mdia", b"hdlr")
+            if handler and data[handler[0] + 8:handler[0] + 12] == b"vide":
+                trak = (a, b)
+                break
+        else:
+            return False
+        mdhd = child(data, trak, b"mdia", b"mdhd")
+        minf = child(data, trak, b"mdia", b"minf")
+        stbl = child(data, minf, b"stbl")
+        stsd = child(data, stbl, b"stsd")
+        coding = data[stsd[0] + 12:stsd[0] + 16]
+        if coding not in (b"hvc1", b"hev1"):
+            return False
+        scale, length = struct.unpack_from(">II", data, mdhd[0] + 12) if data[mdhd[0]] == 0 \
+            else struct.unpack_from(">IQ", data, mdhd[0] + 20)
+
+        durations = [d for n, d in table(data, child(data, stbl, b"stts"), ">II") for _ in range(n)]
+        stsz = child(data, stbl, b"stsz")
+        same, count = struct.unpack_from(">II", data, stsz[0] + 4)
+        sizes = [same] * count if same else list(struct.unpack_from(">%dI" % count, data, stsz[0] + 12))
+        ctts = child(data, stbl, b"ctts")
+        shifts = [s for n, s in table(data, ctts, ">Ii") for _ in range(n)] if ctts else [0] * count
+        stss = child(data, stbl, b"stss")
+        keys = {row[0] - 1 for row in table(data, stss, ">I")} if stss else set(range(count))
+        large = child(data, stbl, b"co64")
+        chunks = [r[0] for r in table(data, large or child(data, stbl, b"stco"), ">Q" if large else ">I")]
+        stsc = table(data, child(data, stbl, b"stsc"), ">III")
+
+        places, sample = [], 0
+        for i, (first, each, _) in enumerate(stsc):
+            until = stsc[i + 1][0] if i + 1 < len(stsc) else len(chunks) + 1
+            for chunk in range(first - 1, until - 1):
+                at = chunks[chunk]
+                for _ in range(each):
+                    if sample == count:
+                        break
+                    places.append(at)
+                    at += sizes[sample]
+                    sample += 1
+        if len(places) != count or len(durations) != count:
+            return False
+
+        # The layer of each frame, from its first slice.
+        layers = []
+        for at, size in zip(places, sizes):
+            end, layer = at + size, 0
+            while at + 6 <= end:
+                if (data[at + 4] >> 1) & 63 < 32:
+                    layer = (data[at + 5] & 7) - 1
+                    break
+                at += 4 + struct.unpack_from(">I", data, at)[0]
+            layers.append(layer)
+        rate = count * scale / max(1, sum(durations))
+        # A film in fragments keeps its frames' places elsewhere: there are none here to count.
+        if not layers:
+            return False
+        highest = max(layers)
+        keep = highest
+        while keep > 0 and rate * sum(1 for l in layers if l <= keep) / count > most * 1.02:
+            keep -= 1
+        if keep == highest:
+            return False
+        kept = [i for i, layer in enumerate(layers) if layer <= keep]
+
+        # When each is shown stays as it was; when each is decoded is spread evenly anew.
+        clock, shown = 0, []
+        for i in range(count):
+            shown.append(clock + shifts[i])
+            clock += durations[i]
+        total = clock
+        steps, at = [], 0
+        for n in range(len(kept)):
+            after = total * (n + 1) // len(kept)
+            steps.append(after - at)
+            at = after
+        decoded = [0]
+        for step in steps[:-1]:
+            decoded.append(decoded[-1] + step)
+        offsets = [shown[i] - d for i, d in zip(kept, decoded)]
+        # No frame is shown before it is decoded: all are put off alike, and the edit list
+        # starts the film at the first one shown.
+        late = max(0, -min(offsets))
+        offsets = [o + late for o in offsets]
+        first_shown = min(shown[i] for i in kept) + late
+
+        def full(kind, form, rows):
+            return box(kind, struct.pack(">II", 0, len(rows)), b"".join(struct.pack(form, *r) for r in rows))
+
+        mvhd = child(data, moov, b"mvhd")
+        movie_scale = struct.unpack_from(">I", data, mvhd[0] + (12 if data[mvhd[0]] == 0 else 20))[0]
+        tkhd = child(data, trak, b"tkhd")
+        hdlr = child(data, trak, b"mdia", b"hdlr")
+        media_head = child(data, minf, b"vmhd")
+        links = child(data, minf, b"dinf")
+        extra = b""
+        elst = box(b"elst", struct.pack(">IIIiI", 0, 1, total * movie_scale // scale, first_shown, 0x10000))
+
+        def movie(offset):
+            places_now, at = [], offset
+            for i in kept:
+                places_now.append((at,))
+                at += sizes[i]
+            tables = box(
+                b"stbl", box(b"stsd", data[stsd[0]:stsd[1]]), full(b"stts", ">II", runs(steps)),
+                full(b"ctts", ">II", runs(offsets)), full(b"stss", ">I", [(n + 1,) for n, i in enumerate(kept) if i in keys]),
+                full(b"stsc", ">III", [(1, 1, 1)]),
+                box(b"stsz", struct.pack(">III", 0, 0, len(kept)), b"".join(struct.pack(">I", sizes[i]) for i in kept)),
+                full(b"co64", ">Q", places_now))
+            return box(
+                b"moov", box(b"mvhd", data[mvhd[0]:mvhd[1]]),
+                box(b"trak", box(b"tkhd", data[tkhd[0]:tkhd[1]]), box(b"edts", elst),
+                    box(b"mdia", box(b"mdhd", data[mdhd[0]:mdhd[1]]), box(b"hdlr", data[hdlr[0]:hdlr[1]]),
+                        box(b"minf", box(b"vmhd", data[media_head[0]:media_head[1]]), box(b"dinf", data[links[0]:links[1]]), tables))),
+                extra)
+
+        start = box(b"ftyp", b"isom", struct.pack(">I", 512), b"isom", b"iso2", b"mp41")
+        size = sum(sizes[i] for i in kept)
+        room_for(size)
+        # Never through a link left there, which could be to the film itself.
+        target.unlink(missing_ok=True)
+        head = len(start) + len(movie(0)) + 16
+        with target.open("wb") as out:
+            out.write(start + movie(head))
+            out.write(struct.pack(">I4sQ", 1, b"mdat", size + 16))
+            for i in kept:
+                out.write(data[places[i]:places[i] + sizes[i]])
+        return True
+
+
+# ---- the computer -----------------------------------------------------------------------
+
+def room_for(size):
+    free = shutil.disk_usage(PLAYBACK).free
+    if free < size + LEFT_FREE:
+        raise Later(f"the disk has {free >> 20} MB free, and {(size + LEFT_FREE) >> 20} are wanted")
+
+
+def on_battery():
+    for supply in POWER.glob("*"):
+        try:
+            # Not a mouse's or a headset's.
+            if (supply / "type").read_text().strip() == "Battery" and (supply / "status").read_text().strip() == "Discharging" \
+                    and not ((supply / "scope").exists() and (supply / "scope").read_text().strip() == "Device"):
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def busy():
+    """Whether others have had to wait for the processors lately."""
+    try:
+        return float(Path("/proc/pressure/cpu").read_text().split("avg10=")[1].split()[0]) > 20
+    except (OSError, IndexError, ValueError):
+        return False
+
+
+def release():
+    try:
+        return RELEASE.read_text().strip()
+    except OSError:
+        return ""
+
+
+def give_way():
+    """In a child: only the time nothing else wants, as a film may be playing, or somebody
+    working."""
+    os.nice(19)
+    try:
+        os.sched_setscheduler(0, os.SCHED_IDLE, os.sched_param(0))
+    except OSError:
+        pass
+
+
+# Held for as long as this runs or anything it started does: a helper left without its shell
+# still has it, and so does an ffmpeg left without its helper.
+lock = None
+
+
+def take_lock():
+    global lock
+    lock = os.open(PLAYBACK / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        raise Later("another of these is at work") from None
+
+
+def ffmpeg(*arguments, quiet=False, **more):
+    return subprocess.run(["ffmpeg", "-nostdin", "-v", "error", *arguments], check=False, pass_fds=(lock,),
+                          stderr=subprocess.DEVNULL if quiet else None, **more).returncode
+
+
+# ---- trying and encoding --------------------------------------------------------------
+
+def facts(video):
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "stream=width,height,avg_frame_rate:format=duration", "-of", "json", str(video)],
+                         capture_output=True, text=True, check=True).stdout
+    read = json.loads(out)
+    stream = read["streams"][0]
+    over, under = (int(n) for n in stream["avg_frame_rate"].split("/"))
+    return stream["width"], stream["height"], over / under if under else 25.0, float(read["format"].get("duration", 0))
+
+
+def lasts(video):
+    """How many seconds, or none of what cannot be read."""
+    try:
+        return facts(video)[3]
+    except (subprocess.CalledProcessError, ValueError, LookupError):
+        return 0.0
+
+
+def smooth(video):
+    """Whether this computer decodes it with room to spare, by its graphics chip if it can.
+    A failure is believed only when it is repeated: at a login everything starts at once."""
+    for attempt in range(TRIES):
+        if attempt:
+            time.sleep(15)
+        for _ in range(40):
+            if not busy():
+                break
+            time.sleep(3)
+        began = time.monotonic()
+        try:
+            failed = ffmpeg("-hwaccel", "auto", "-t", str(SAMPLE), "-i", str(video), "-an", "-f", "null", "-", quiet=True, timeout=TEST_LIMIT)
+        except subprocess.TimeoutExpired:
+            continue
+        if failed == 0 and time.monotonic() - began < SAMPLE / ROOM:
+            return True
+    return False
+
+
+def shape(level, facts_of, width, height):
+    """The size and rate of a level, from the film's own and the screen's."""
+    w, h, rate = facts_of[:3]
+    # As large as it is shown, filling the screen; never larger than it is.
+    part = min(1.0, max(width / w, height / h))
+    if level >= 3:
+        part = min(part, (1080 if level == 3 else 720) / h)
+    return round(w * part / 2) * 2, round(h * part / 2) * 2, min(rate, MOST_FRAMES if level == 1 else 30)
+
+
+def encode(source, pieces, target, size, length):
+    """False when it cannot be; the pieces done stay until the film is settled, for the next
+    time where it had to stop."""
+    w, h, rate = size
+    about = source.stat()
+    plan = f"{w}x{h} {rate:g} {about.st_size} {about.st_mtime_ns}"
+    written = pieces / "plan"
+    if not written.exists() or written.read_text() != plan:
+        shutil.rmtree(pieces, ignore_errors=True)
+        pieces.mkdir()
+        written.write_text(plan)
+    length = min(length, LONGEST)
+    count = max(1, round(length / PIECE))
+    each = length / count
+    # No larger than twice what the film was, however it is made.
+    most = max(about.st_size // count * 2, 64 * 2**20)
+    # The fewer layers there are to decode, the sooner it is done.
+    fewer = pieces / "layers.mp4"
+    try:
+        read = None
+        for n in range(count):
+            piece, making = pieces / f"{n:03}.mp4", pieces / "making.mp4"
+            if piece.exists() and abs(lasts(piece) - each) <= 1:
+                continue
+            if on_battery():
+                raise Later("the computer runs on its battery")
+            if read is None:
+                # A film as large again is more than any of these comes to.
+                room_for(about.st_size)
+                read = fewer if thin(source, fewer, max(rate, 24)) else source
+            room_for(0)
+            making.unlink(missing_ok=True)
+            # No more than half the processors, however long it takes.
+            half = str(max(1, (os.cpu_count() or 2) // 2))
+            failed = ffmpeg("-y", "-threads", half, "-filter_threads", "1", "-ss", f"{n * each:.6f}", "-t", f"{each:.6f}", "-i", str(read), "-an",
+                            "-vf", f"fps={rate:g},scale={w}:{h}:flags=lanczos,format=yuv420p",
+                            "-threads", half, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-bf", "0", "-g", str(round(rate * 2)),
+                            "-video_track_timescale", "90000", "-fs", str(most), "-f", "mp4", str(making),
+                            preexec_fn=give_way)
+            # Cut short by its limit, it says nothing.
+            if failed or abs(lasts(making) - each) > 1:
+                if not failed and making.stat().st_size > most * 0.9:
+                    raise TooLarge
+                room_for(0)
+                return False
+            making.replace(piece)
+        room_for(sum(f.stat().st_size for f in pieces.glob("[0-9]*.mp4")))
+        listing = pieces / "list"
+        listing.write_text("".join(f"file '{n:03}.mp4'\n" for n in range(count)))
+        target.unlink(missing_ok=True)
+        if ffmpeg("-y", "-f", "concat", "-i", str(listing), "-c", "copy", "-movflags", "+faststart", "-f", "mp4", str(target)):
+            room_for(0)
+            return False
+        return True
+    finally:
+        fewer.unlink(missing_ok=True)
+        (pieces / "making.mp4").unlink(missing_ok=True)
+
+
+# ---- what is kept ----------------------------------------------------------------------
+
+def main():
+    doing, video, width, height = sys.argv[1], Path(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+    PLAYBACK.mkdir(parents=True, exist_ok=True)
+    take_lock()
+    film, notes = PLAYBACK / (video.name + ".mp4"), PLAYBACK / (video.name + ".json")
+    partial, pieces = PLAYBACK / (video.name + ".partial.mp4"), PLAYBACK / (video.name + ".partial")
+    # What one that was stopped left behind, whichever film it was at; but the pieces of this.
+    for left in [*PLAYBACK.glob("*.partial*"), *STILLS.glob(".partial*")]:
+        if left.is_dir() and not left.is_symlink():
+            if left != pieces:
+                shutil.rmtree(left, ignore_errors=True)
+        else:
+            left.unlink(missing_ok=True)
+    try:
+        return work(doing, video, width, height, film, notes, partial, pieces)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def work(doing, video, width, height, film, notes, partial, pieces):
+    now = time.time()
+    try:
+        made = json.loads(notes.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        made = {}
+
+    def keep(**what):
+        made.update(what)
+        fresh = notes.with_suffix(".json.partial")
+        fresh.write_text(json.dumps(made), encoding="utf-8")
+        fresh.replace(notes)
+
+    able = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
+    # Drawn by the processor, 60 frames a second of a whole screen are too many, whatever it
+    # decodes.
+    first = 2 if "drawn-by-processor" in sys.argv and able else 0
+    level = made.get("level", first)
+    settled = "level" in made and (film.exists() or level >= LAST)
+    again = False
+    # Where one that was stopped had got to.
+    trying = made.get("trying")
+
+    if doing == "struggled":
+        if not settled or level >= LAST:
+            return 0
+        strikes = [t for t in made.get("strikes", []) if now - t < STRIKES_WITHIN] + [now]
+        if len(strikes) < STRIKES:
+            keep(strikes=strikes)
+            return 0
+        level = level + 1 if able else LAST
+    elif trying and trying[1:] == [width, height] and able:
+        level = trying[0]
+    elif settled:
+        if made.get("untried") and able:
+            level = first
+        elif 0 < level < LAST and (made["width"], made["height"]) != (width, height):
+            pass
+        elif level > first and (first == 0 and made.get("release") != release() or now - made.get("when", 0) > BELIEVED_FOR):
+            # Another chance, for the film as it is, which only has to be tried; if it has none,
+            # what there is stays. (Where nothing goes without encoding, not for every release.)
+            again = level < LAST
+            level = first
+        else:
+            return 0
+
+    def settle(level, **more):
+        if level >= LAST:
+            film.unlink(missing_ok=True)
+        # Taken out of the library meanwhile.
+        elif not video.exists():
+            return 0
+        else:
+            partial.replace(film)
+        shutil.rmtree(pieces, ignore_errors=True)
+        made.clear()
+        keep(level=level, width=width, height=height, release=release(), when=now, **more)
+        print(f"{video.name}: level {level}")
+        return 0
+
+    def as_it_is():
+        if not thin(video, partial):
+            partial.unlink(missing_ok=True)
+            partial.symlink_to(video)
+
+    if not able:
+        if level >= LAST:
+            return settle(LAST, untried=True)
+        as_it_is()
+        return settle(0, untried=True)
+
+    own = facts(video)
+    # What was just seen to stick is not made again under the next level's name.
+    before = shape(level - 1, own, width, height) if doing == "struggled" and level > 1 else None
+    while level < LAST:
+        if level == 0:
+            if on_battery():
+                raise Later("the computer runs on its battery")
+            as_it_is()
+            if facts(partial)[2] <= MOST_FRAMES * 1.02 and smooth(partial):
+                return settle(0)
+        elif again and level > first:
+            # Still not: what was made then is not made again.
+            keep(release=release(), when=now)
+            return 0
+        else:
+            size = shape(level, own, width, height)
+            if size != before:
+                before = size
+                if made.get("failures", 0) >= FAILURES:
+                    return settle(LAST)
+                keep(trying=[level, width, height])
+                try:
+                    if not encode(video, pieces, partial, size, own[3]):
+                        keep(failures=made.get("failures", 0) + 1)
+                        return LATER
+                    if smooth(partial):
+                        return settle(level)
+                except TooLarge:
+                    pass
+        level += 1
+    return settle(LAST)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Later as why:
+        print(f"waveos-film: later: {why}")
+        sys.exit(LATER)

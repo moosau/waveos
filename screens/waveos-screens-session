@@ -1,0 +1,329 @@
+#!/bin/sh
+# The second desktop itself, for as long as it is up. Started by waveos-screens start in a
+# process group of its own, which waveos-screens stop ends; not meant to be run by hand.
+#
+# It is a whole desktop on the screen it was given, and nothing else is on that screen.
+# Its apps are not the main screen's apps: a program already open over there still opens
+# here. Documents and the other folders are the account's. Settings is what connects the
+# two. The main pointer and the main keyboard stay on the main screen.
+set -eu
+
+output=${WAVEOS_SCREENS_OUTPUT:?}
+geometry=${WAVEOS_SCREENS_GEOMETRY:?}
+conf=${WAVEOS_SCREENS_CONF:?}
+run_dir=${WAVEOS_SCREENS_RUNDIR:?}
+
+input=/usr/libexec/waveos-screens-input
+place=/usr/share/waveos/screens/place.js
+# Where programs opened on the second screen find its desktop. A snap reaches only a
+# socket named wayland- and a number; under any other name Firefox has no window.
+socket=wayland-77
+# The name the main desktop knows the placing script by.
+script=waveos-screens-place
+
+# waveos-screens assign sends USR1 once this file is there, and an untrapped USR1 would end
+# this script and leave its desktop running with the devices it holds. The change is
+# acted on in the loop at the end.
+reassign=
+trap 'reassign=1' USR1
+echo $$ > "$run_dir/session.pid"
+# The account's own runtime and home. Everything this desktop opens is pointed elsewhere,
+# and these two are how Settings still finds this session.
+parent_runtime=$XDG_RUNTIME_DIR
+parent_wayland=${WAYLAND_DISPLAY:-wayland-0}
+real_home=$HOME
+
+# WxH+X+Y; only the size matters here, the main desktop does the placing.
+size=${geometry%%+*}
+width=${size%x*}
+height=${size#*x}
+
+# How often, in seconds, the assigned devices are looked for again: one may have been
+# plugged in, or plugged into another socket.
+LOOK_AGAIN=3
+# How many times the same devices are tried before they are left alone, when they are
+# played in (see take_input): the desktop may not be ready to take them the first time.
+TRIES=5
+# How long, in fifths of a second, what is open on the second desktop is given to close,
+# and the second desktop's window manager is given to say it takes devices itself.
+CLOSING=15
+SEAT_WAIT=25
+
+bus_pid=
+desktop_pid=
+input_pid=
+# The devices that were there and could not be taken, and how many times running.
+refused=
+refusals=0
+# The programs open on the second desktop: those of this session that were started
+# knowing it as their desktop.
+open_here() {
+    for pid in $(pgrep -g "$$"); do
+        if tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -qx "WAYLAND_DISPLAY=$parent_runtime/$socket"; then
+            echo "$pid"
+        fi
+    done
+}
+
+cleanup() {
+    qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript "$script" >/dev/null 2>&1 || true
+    [ -z "$input_pid" ] || kill "$input_pid" 2>/dev/null || true
+    # They are asked to close while they still have a desktop to close on; a program
+    # whose desktop goes from under it does not end, it crashes.
+    for pid in $(open_here); do
+        kill "$pid" 2>/dev/null || true
+    done
+    tries=0
+    while [ "$tries" -lt "$CLOSING" ] && [ -n "$(open_here)" ]; do
+        sleep 0.2
+        tries=$((tries + 1))
+    done
+    [ -z "$desktop_pid" ] || kill "$desktop_pid" 2>/dev/null || true
+    rm -f "$run_dir/session.pid" "$run_dir/place.js" "$run_dir/input" "$run_dir/devices" "$run_dir/seat"
+}
+trap cleanup EXIT
+trap 'exit 0' INT TERM
+
+# The device's name for now (event12) from what the settings know it by; nothing if it
+# is not plugged in.
+present() {
+    [ -n "$1" ] || return 0
+    [ -e "/dev/input/$1" ] || return 0
+    node=$(readlink -f "/dev/input/$1")
+    printf '%s\n' "${node##*/}"
+}
+
+# The USB device an input device belongs to, as a directory under /sys: a tablet is
+# several input devices (the pen, its buttons, a keyboard for the shortcut keys), and the
+# second screen is given all of them.
+physical() {
+    dir=$(readlink -f "/sys/class/input/$1/device" 2>/dev/null) || return 0
+    while [ "$dir" != / ] && [ -n "$dir" ]; do
+        case ${dir##*/} in
+            # A Bluetooth device, one of those behind the adapter; the USB device above
+            # it is the adapter, which every Bluetooth keyboard and mouse is behind.
+            hci[0-9]*:[0-9]*) printf '%s\n' "$dir"; return 0 ;;
+            [0-9]*-[0-9]*:*) ;;
+            [0-9]*-[0-9]*) printf '%s\n' "$dir"; return 0 ;;
+        esac
+        dir=${dir%/*}
+    done
+}
+
+# What the second desktop's window manager reads: see seat/main.cpp. Replaced, never
+# written in place, and only when it changes, since each change lets every device go
+# and opens them again.
+write_devices() {
+    tmp=$run_dir/devices.$$
+    : > "$tmp"
+    for key in keyboard pointer pen; do
+        id=$(sed -n "s/^$key=//p" "$conf" | head -n1)
+        [ -n "$id" ] || continue
+        printf '%s\n' "$id" >> "$tmp"
+        node=$(present "$id")
+        if [ "$key" = pen ] && [ -n "$node" ]; then
+            group=$(physical "$node")
+            [ -z "$group" ] || printf 'group:%s\n' "$group" >> "$tmp"
+        fi
+    done
+    if cmp -s "$tmp" "$run_dir/devices" 2>/dev/null; then
+        rm -f "$tmp"
+    else
+        mv "$tmp" "$run_dir/devices"
+    fi
+}
+
+# Without the window manager taking them itself (a KWin the plugin was not built for),
+# the devices are played into the second desktop instead. A pen then has no pressure.
+take_input() {
+    [ -z "$input_pid" ] || kill "$input_pid" 2>/dev/null || true
+    input_pid=
+    rm -f "$run_dir/input"
+    nodes=
+    for key in keyboard pointer pen; do
+        node=$(present "$(sed -n "s/^$key=//p" "$conf" | head -n1)")
+        [ -n "$node" ] || continue
+        # One device can be more than one.
+        case " $nodes " in *" $node "*) continue ;; esac
+        nodes="$nodes $node"
+    done
+    [ -n "$nodes" ] || return 0
+    # shellcheck disable=SC2086
+    WAYLAND_DISPLAY=$socket "$input" "$width" "$height" $nodes &
+    input_pid=$!
+    # Whether it held on to them, for waveos-screens status.
+    sleep 0.5
+    if kill -0 "$input_pid" 2>/dev/null; then
+        echo "$nodes" > "$run_dir/input"
+        echo "its own keyboard and pointer, played in:$nodes"
+    else
+        input_pid=
+        echo "could not take$nodes; the second desktop shares the main ones" >&2
+    fi
+}
+
+# Whether the window manager is taking the devices itself.
+seat() {
+    [ -f "$run_dir/seat" ]
+}
+
+# Tells the shell it is not the main desktop's: see shell/src/main.cpp.
+export WAVEOS_SECOND_DESKTOP=1
+# A nested desktop has no hardware cursor of its own. Without this the pointer is
+# invisible, and only the enlarge-on-shake effect, which paints into the picture,
+# shows it — until that effect lets go and the pointer vanishes again.
+export KWIN_FORCE_SW_CURSOR=1
+export XCURSOR_SIZE=${XCURSOR_SIZE:-24}
+export XCURSOR_THEME=${XCURSOR_THEME:-breeze_cursors}
+
+# A home of its own. App settings and the lock that stops a second copy live there,
+# so a program open on the main screen still starts here. The folders of files are
+# the account's, linked rather than copied.
+second_home=$real_home/.local/share/waveos/second-desktop/home
+mkdir -p "$second_home/.config" "$second_home/.cache" "$second_home/.local/share/applications"
+for folder in Desktop Documents Downloads Music Pictures Videos Public Templates; do
+    [ -d "$real_home/$folder" ] || continue
+    [ -e "$second_home/$folder" ] || ln -s "$real_home/$folder" "$second_home/$folder"
+done
+for file in kdeglobals kdedefaults/kdeglobals kxkbrc kcminputrc; do
+    if [ ! -f "$second_home/.config/$file" ] && [ -f "$real_home/.config/$file" ]; then
+        mkdir -p "$(dirname "$second_home/.config/$file")"
+        cp "$real_home/.config/$file" "$second_home/.config/$file"
+    fi
+done
+
+# The menu bar asks `gio launch` to start an app, and that finds the copy on the main
+# screen. Here that name starts it on this desktop instead.
+bindir=$run_dir/bin
+runtime=$run_dir/runtime
+mkdir -p "$bindir" "$runtime"
+chmod 700 "$runtime"
+cat > "$bindir/gio" <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = launch ] && [ -n "${2:-}" ]; then
+    entry=$2
+    shift 2
+    exec /usr/libexec/waveos-screens-launch "$entry" "$@"
+fi
+exec /usr/bin/gio "$@"
+EOF
+chmod 755 "$bindir/gio"
+export PATH="$bindir:$PATH"
+# Sound is the account's: the sound server's sockets are in its runtime directory, and
+# without them here nothing on the second screen plays, and a recorder will not open.
+for name in pipewire-0 pipewire-0-manager pulse; do
+    [ -e "$parent_runtime/$name" ] || continue
+    ln -sfn "$parent_runtime/$name" "$runtime/$name"
+done
+# A browser on the second screen has a profile of its own, or it would hand the page
+# to the copy on the main screen. The dock opens apps by their launcher entries; these
+# take the place of the browsers', and go through waveos-screens-launch.
+XDG_DATA_HOME="$second_home/.local/share" /usr/libexec/waveos-screens-launch --overrides \
+    "$second_home/.local/share/applications" || true
+
+# Which devices are this screen's, for the window manager to take.
+rm -f "$run_dir/seat" "$run_dir/input"
+write_devices
+
+# A message bus of its own: the programs of a desktop find each other by name on it, and
+# two desktops on one bus would each find the other's. The dock is Plasma's; the menu bar
+# is WaveOS's own program, which a login starts once Plasma is up and this has to. The
+# window manager takes each word after -- as a program of its own, so this is one word.
+#
+# The bus is given a runtime directory that is not the account's. From the account's, it
+# would ask the main desktop's service to open the app, and the window would open there.
+# The window manager itself stays a client of the main desktop, so it keeps that runtime.
+# The account's systemd is not on this bus; waveos-screens-systemd stands in for it before
+# anything is opened, or no snap starts.
+# The window manager allows this program to play a keyboard and pointer only after it
+# has noticed the launcher entry that says so. Installing that entry does not tell a
+# session that is already running.
+kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+env XDG_RUNTIME_DIR="$runtime" \
+    dbus-run-session -- \
+    env XDG_RUNTIME_DIR="$parent_runtime" WAYLAND_DISPLAY="$parent_wayland" \
+    kwin_wayland --socket "$socket" --width "$width" --height "$height" \
+    --no-lockscreen --xwayland -- \
+    "sh -c 'export WAYLAND_DISPLAY=\"$parent_runtime/$socket\"; export XDG_RUNTIME_DIR=\"$runtime\"; export HOME=\"$second_home\"; export XDG_CONFIG_HOME=\"$second_home/.config\"; export XDG_CACHE_HOME=\"$second_home/.cache\"; export XDG_DATA_HOME=\"$second_home/.local/share\"; export WAVEOS_REAL_HOME=\"$real_home\"; export WAVEOS_REAL_RUNTIME=\"$parent_runtime\"; export WAVEOS_REAL_WAYLAND=\"$parent_wayland\"; export PATH=\"$bindir:\$PATH\"; export MOZ_NO_REMOTE=1; export _KDE_APPLICATIONS_AS_FORKING=1; unset WAVEOS_SCREENS_RUNDIR; dbus-update-activation-environment --all; /usr/libexec/waveos-screens-systemd & kbuildsycoca6 >/dev/null 2>&1; plasmashell & gdbus wait --session --timeout 30 org.kde.plasmashell; exec /usr/libexec/waveos-shell-keeper'" &
+bus_pid=$!
+
+tries=0
+until [ -S "$parent_runtime/$socket" ] && desktop_pid=$(pgrep -P "$bus_pid" -x kwin_wayland); do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 100 ] || ! kill -0 "$bus_pid" 2>/dev/null; then
+        echo "the second desktop did not start" >&2
+        exit 1
+    fi
+    sleep 0.1
+done
+echo "second desktop on $output, ${width}x${height}"
+
+sed -e "s/@PID@/$desktop_pid/" -e "s/@OUTPUT@/$output/" "$place" > "$run_dir/place.js"
+qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript "$script" >/dev/null 2>&1 || true
+if id=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$run_dir/place.js" "$script") \
+    && qdbus6 org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null; then
+    :
+else
+    echo "could not move the second desktop to $output; it is a window on the main screen" >&2
+fi
+
+tries=0
+while ! seat && [ "$tries" -lt "$SEAT_WAIT" ]; do
+    sleep 0.2
+    tries=$((tries + 1))
+done
+if seat; then
+    echo "its own keyboard, pointer and pen, read by its window manager"
+    cp "$run_dir/devices" "$run_dir/input"
+else
+    echo "its window manager does not take devices itself; they are played in" >&2
+    take_input
+fi
+# Until the desktop ends. A keyboard or pointer that is assigned and not held, because
+# it was unplugged or was never there, is taken as soon as it is.
+while kill -0 "$bus_pid" 2>/dev/null; do
+    # USR1 cuts the wait short.
+    if [ -z "$reassign" ]; then
+        sleep "$LOOK_AGAIN" &
+        wait $! || true
+    fi
+    if [ -n "$reassign" ]; then
+        # waveos-screens assign: the settings changed.
+        reassign=
+        refused=
+        refusals=0
+        if seat; then
+            write_devices
+            cp "$run_dir/devices" "$run_dir/input"
+        else
+            take_input
+        fi
+        continue
+    fi
+    if seat; then
+        # A tablet plugged into another socket is somewhere else under /sys.
+        write_devices
+        continue
+    fi
+    if [ -n "$input_pid" ] && ! kill -0 "$input_pid" 2>/dev/null; then
+        input_pid=
+        rm -f "$run_dir/input"
+    fi
+    if [ -z "$input_pid" ]; then
+        wanted=
+        for key in keyboard pointer pen; do
+            wanted=$wanted$(present "$(sed -n "s/^$key=//p" "$conf" | head -n1)")
+        done
+        [ "$wanted" = "$refused" ] || refusals=0
+        # Not the same devices for ever, if they cannot be taken.
+        if [ -n "$wanted" ] && [ "$refusals" -lt "$TRIES" ]; then
+            take_input
+            if [ -n "$input_pid" ]; then
+                refusals=0
+            else
+                refused=$wanted
+                refusals=$((refusals + 1))
+            fi
+        fi
+    fi
+done

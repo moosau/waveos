@@ -1,0 +1,14 @@
+# Scratch work: pictures taken for comparison and other notes, never a part of a release.
+/artifacts/
+
+# What Python leaves beside its scripts.
+__pycache__/
+
+# Build trees and local scratch files.
+/build/
+/build-*/
+/cmake-build-*/
+*.user
+*.autosave
+.DS_Store
+Thumbs.db

@@ -1,0 +1,11 @@
+[Unit]
+Description=Leave a copy of the desktop wallpaper for the login screen
+# The desktop rewrites its settings several times in a row. Counted against the usual
+# limit on restarts, that once stopped this for the rest of the session.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# Let a burst of changes finish, and publish once for all of it.
+ExecStartPre=/usr/bin/sleep 2
+ExecStart=/usr/libexec/waveos-publish-wallpaper

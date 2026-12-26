@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Id": "waveos-fallback-shortcuts",
+        "Name": "WaveOS Shell Shortcuts",
+        "Description": "Global shortcuts for the WaveOS desktop shell (Search, Overview, Control Center)",
+        "Version": "1.0",
+        "License": "GPL-3.0-or-later",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

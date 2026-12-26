@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Font Book
+GenericName=Font Viewer
+Comment=See, install and manage the fonts on this computer
+Exec=waveos-fontbook %F
+Icon=org.waveos.FontBook
+Categories=Utility;Qt;
+MimeType=font/ttf;font/otf;font/collection;font/woff;font/woff2;application/x-font-ttf;application/x-font-otf;application/x-font-ttx;application/vnd.ms-opentype;application/x-font-type1;
+Keywords=font;fonts;typeface;install;truetype;opentype;
+StartupWMClass=waveos-fontbook

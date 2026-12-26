@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Disk Utility
+GenericName=Disk Manager
+Comment=Mount, check, erase and partition disks and volumes
+Exec=waveos-diskutility
+Icon=org.gnome.DiskUtility
+Categories=System;Filesystem;Qt;
+Keywords=disk;drive;volume;partition;format;erase;mount;usb;first aid;
+StartupWMClass=waveos-diskutility

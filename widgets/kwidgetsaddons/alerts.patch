@@ -1,0 +1,183 @@
+diff -ru a/src/kmessagebox.cpp b/src/kmessagebox.cpp
+--- a/src/kmessagebox.cpp	2026-11-27 08:49:52.715529600 +0530
++++ b/src/kmessagebox.cpp	2026-11-27 08:51:12.432097600 +0530
+@@ -195,26 +195,76 @@
+     mainLayout->setContentsMargins(0, 0, 0, 0);
+     buttons->setParent(dialog);
+ 
+-    QHBoxLayout *hLayout = new QHBoxLayout();
+-    hLayout->setContentsMargins(0, 0, 0, 0);
+-    hLayout->setSpacing(-1); // use default spacing
+-    mainLayout->addLayout(hLayout, 5);
++    // WaveOS: an alert as WaveOS lays one out (the kit's Alert, which WaveOS's own apps
++    // draw from the same numbers, shared/design Tokens.alertLooks): 260 wide, the app's own
++    // 64-point icon at the top left, the window's title as a bold line under it and the
++    // message under that, both left-aligned, then the buttons across the bottom, two side
++    // by side or three and more one above the other. The window itself has no title bar.
++    static const int alertWidth = 260;
++    static const int alertPadding[4] = {20, 16, 16, 16}; // top, right, bottom, left
++    static const int alertSpacing = 16; // between the icon, the words and the buttons
++    static const int alertTextInset = 6; // the words and the icon, in from the padding
++    static const int alertTextSpacing = 10; // between the title and the message
++    static const int alertIconSize = 64;
++    static const int alertButtonSpacing = 8;
++    // As tall as a large control, which the style draws as a capsule, as WaveOS does
++    // the buttons of an alert.
++    static const int alertButtonHeight = 28;
++    const int alertInner = alertWidth - alertPadding[1] - alertPadding[3];
++    const int alertTextWidth = alertInner - 2 * alertTextInset;
++    mainLayout->setSpacing(alertSpacing);
++    Q_UNUSED(verticalSpacing)
++
++    // The buttons carry words only; two share the width, more are stacked, each as wide
++    // as the alert's inside.
++    const QList<QAbstractButton *> buttonList = buttons->buttons();
++    const bool sideBySide = buttonList.size() == 2;
++    buttons->setOrientation(sideBySide ? Qt::Horizontal : Qt::Vertical);
++    buttons->setCenterButtons(true);
++    if (buttons->layout()) {
++        buttons->layout()->setSpacing(alertButtonSpacing);
++        buttons->layout()->setContentsMargins(0, 0, 0, 0);
++    }
++    for (QAbstractButton *button : buttonList) {
++        button->setIcon(QIcon());
++        button->setFixedWidth(sideBySide ? (alertInner - alertButtonSpacing) / 2 : alertInner);
++        button->setMinimumHeight(alertButtonHeight);
++    }
+ 
+     QLabel *iconLabel = new QLabel(mainWidget);
+ 
+-    if (!icon.isNull()) {
+-        QStyleOption option;
+-        option.initFrom(mainWidget);
+-        iconLabel->setPixmap(icon.pixmap(mainWidget->style()->pixelMetric(QStyle::PM_MessageBoxIconSize, &option, mainWidget)));
++    // The app's own icon, as WaveOS shows on every alert; the kind of message's icon only
++    // for a program that has none.
++    const QIcon appIcon = QApplication::windowIcon();
++    const QIcon &shownIcon = appIcon.isNull() ? icon : appIcon;
++    if (!shownIcon.isNull()) {
++        iconLabel->setPixmap(shownIcon.pixmap(alertIconSize, alertIconSize));
+     }
++    iconLabel->setFixedSize(alertIconSize, alertIconSize);
++    iconLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+ 
+-    QVBoxLayout *iconLayout = new QVBoxLayout();
+-    iconLayout->addStretch(1);
++    QHBoxLayout *iconLayout = new QHBoxLayout();
++    iconLayout->setContentsMargins(alertTextInset, 0, alertTextInset, 0);
+     iconLayout->addWidget(iconLabel);
+-    iconLayout->addStretch(5);
++    iconLayout->addStretch(1);
++    mainLayout->addLayout(iconLayout, 0);
++
++    QVBoxLayout *hLayout = new QVBoxLayout();
++    hLayout->setContentsMargins(alertTextInset, 0, alertTextInset, 0);
++    hLayout->setSpacing(alertTextSpacing);
++    mainLayout->addLayout(hLayout, 5);
+ 
+-    hLayout->addLayout(iconLayout, 0);
+-    hLayout->addSpacing(horizontalSpacing);
++    QFont titleFont = mainWidget->font();
++    if (!dialog->windowTitle().isEmpty()) {
++        QLabel *titleLabel = new QLabel(dialog->windowTitle(), mainWidget);
++        titleLabel->setTextFormat(Qt::PlainText);
++        titleLabel->setAlignment(Qt::AlignLeft);
++        titleLabel->setWordWrap(true);
++        titleLabel->setFixedWidth(alertTextWidth);
++        titleFont.setBold(true);
++        titleLabel->setFont(titleFont);
++        hLayout->addWidget(titleLabel);
++    }
+ 
+     QLabel *messageLabel = new QLabel(text, mainWidget);
+     messageLabel->setOpenExternalLinks(options & KMessageBox::AllowLink);
+@@ -228,25 +278,25 @@
+     messageLabel->setTextInteractionFlags(flags);
+ 
+     QRect desktop = dialog->screen()->geometry();
+-    bool usingSqueezedTextLabel = false;
+-    if (messageLabel->sizeHint().width() > desktop.width() * 0.5) {
+-        // enable automatic wrapping of messages which are longer than 50% of screen width
+-        messageLabel->setWordWrap(true);
+-        // use a squeezed label if text is still too wide
+-        usingSqueezedTextLabel = messageLabel->sizeHint().width() > desktop.width() * 0.85;
+-        if (usingSqueezedTextLabel) {
+-            delete messageLabel;
+-            messageLabel = new KSqueezedTextLabel(text, mainWidget);
+-            messageLabel->setOpenExternalLinks(options & KMessageBox::AllowLink);
+-            messageLabel->setTextInteractionFlags(flags);
+-        }
++    // WaveOS: the message wraps at the alert's width, left-aligned, in the kit's message
++    // size (11 to the title's 13).
++    const bool usingSqueezedTextLabel = false;
++    messageLabel->setWordWrap(true);
++    messageLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
++    messageLabel->setFixedWidth(alertTextWidth);
++    QFont messageFont = mainWidget->font();
++    if (messageFont.pointSizeF() > 0) {
++        messageFont.setPointSizeF(messageFont.pointSizeF() * 11.0 / 13.0);
++    } else if (messageFont.pixelSize() > 0) {
++        messageFont.setPixelSize(qRound(messageFont.pixelSize() * 11.0 / 13.0));
+     }
++    messageLabel->setFont(messageFont);
+ 
+     QPalette messagePal(messageLabel->palette());
+     messagePal.setColor(QPalette::Window, Qt::transparent);
+     messageLabel->setPalette(messagePal);
+ 
+-    bool usingScrollArea = desktop.height() / 3 < messageLabel->sizeHint().height();
++    bool usingScrollArea = desktop.height() / 3 < messageLabel->heightForWidth(alertTextWidth);
+     if (usingScrollArea) {
+         QScrollArea *messageScrollArea = new QScrollArea(mainWidget);
+         messageScrollArea->setWidget(messageLabel);
+@@ -276,10 +326,9 @@
+         }
+         const int borderWidth = listWidget->width() - listWidget->viewport()->width() + listWidget->verticalScrollBar()->height();
+         w += borderWidth;
+-        if (w > desktop.width() * 0.85) { // limit listWidget size to 85% of screen width
+-            w = qRound(desktop.width() * 0.85);
+-        }
+-        listWidget->setMinimumWidth(w);
++        // WaveOS: no wider than the alert's inside.
++        Q_UNUSED(w)
++        listWidget->setFixedWidth(alertInner);
+ 
+         mainLayout->addWidget(listWidget, usingScrollArea ? 10 : 50);
+         listWidget->setSelectionMode(QListWidget::NoSelection);
+@@ -291,18 +340,24 @@
+     QPointer<QCheckBox> checkbox = nullptr;
+     if (!ask.isEmpty()) {
+         checkbox = new QCheckBox(ask, mainWidget);
+-        mainLayout->addWidget(checkbox);
++        // WaveOS: in line with the words.
++        QHBoxLayout *checkboxLayout = new QHBoxLayout();
++        checkboxLayout->setContentsMargins(alertTextInset, 0, alertTextInset, 0);
++        checkboxLayout->addWidget(checkbox);
++        mainLayout->addLayout(checkboxLayout);
+         if (checkboxReturn) {
+             checkbox->setChecked(*checkboxReturn);
+         }
+     }
+ 
+     QVBoxLayout *topLayout = new QVBoxLayout(dialog);
++    topLayout->setContentsMargins(alertPadding[3], alertPadding[0], alertPadding[1], alertPadding[2]);
++    topLayout->setSpacing(alertSpacing);
+     topLayout->addWidget(mainWidget);
+ 
+     if (!details.isEmpty()) {
+         QHBoxLayout *detailsHLayout = new QHBoxLayout();
+-        detailsHLayout->addSpacing(2 * horizontalSpacing + iconLayout->sizeHint().width());
++        Q_UNUSED(horizontalSpacing)
+         KCollapsibleGroupBox *detailsGroup = new KCollapsibleGroupBox();
+         detailsGroup->setTitle(QApplication::translate("KMessageBox", "Details"));
+         QVBoxLayout *detailsLayout = new QVBoxLayout(detailsGroup);
+@@ -336,7 +391,8 @@
+     topLayout->setSizeConstraint(QLayout::SetFixedSize);
+ 
+     if (!usingListWidget && !usingScrollArea && !usingSqueezedTextLabel && details.isEmpty()) {
+-        dialog->setFixedSize(dialog->sizeHint() + QSize(10, 10));
++        // WaveOS: exactly the alert's size, its padding being in the layout.
++        dialog->setFixedSize(dialog->sizeHint());
+     }
+ 
+     if ((options & KMessageBox::Dangerous)) {

@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Looks for a release of WaveOS newer than the one installed, and says so where the shell
+can read it.
+
+WaveOS's releases are on GitHub. This asks for the latest one, compares its version with the
+installed one, and writes what it found to /var/lib/waveos/update.json; the shell shows a
+dialog when that names a newer version. Run as root, at start-up and once a day
+(waveos-update-check.timer).
+
+A public repository needs no token. Where releases are kept in a private mirror, the machine
+may have its own token that may read it, in /etc/waveos/update-token, readable by root only;
+it is never written anywhere else and is sent only with the question.
+"""
+
+import json
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+REPOSITORY = "moosau/waveos"
+LATEST = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
+TOKEN = Path("/etc/waveos/update-token")
+INSTALLED = Path("/usr/share/waveos/VERSION")
+FOUND = Path("/var/lib/waveos/update.json")
+# Takes away the last of MOS's old names (system/forget-mos), once MOS's updater is done.
+FORGET_MOS = Path("/usr/libexec/waveos-forget-mos")
+# How long the question may take, in seconds.
+PATIENCE = 20
+
+
+def numbers(version):
+    """"v0.10.2" as (0, 10, 2), so that versions compare as numbers do."""
+    return tuple(int(part) for part in version.lstrip("v").split(".") if part.isdigit())
+
+
+def latest_release(token):
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "waveos-update-check",
+    }
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    request = urllib.request.Request(LATEST, headers=headers)
+    with urllib.request.urlopen(request, timeout=PATIENCE) as answer:
+        return json.load(answer)
+
+
+def main():
+    if FORGET_MOS.is_file():
+        subprocess.run([str(FORGET_MOS)], check=False)
+    if not INSTALLED.is_file():
+        return 0
+    installed = INSTALLED.read_text(encoding="utf-8").strip()
+    token = TOKEN.read_text(encoding="utf-8").strip() if TOKEN.is_file() else ""
+    try:
+        release = latest_release(token)
+    except (urllib.error.URLError, TimeoutError, ValueError) as problem:
+        # Not reachable now; what was found before stands until the next time. Said in
+        # the exit status too, for Settings' Check for Update to tell.
+        print(f"could not ask for the latest release: {problem}", file=sys.stderr)
+        return 1
+
+    version = release.get("tag_name", "")
+    found = {
+        "installed": installed,
+        "version": version.lstrip("v"),
+        "tag": version,
+        "newer": numbers(version) > numbers(installed),
+        "name": release.get("name") or version,
+        "notes": release.get("body") or "",
+        # When it was published, as GitHub writes it: "2026-11-17T09:30:00Z".
+        "published": release.get("published_at") or "",
+    }
+    FOUND.parent.mkdir(parents=True, exist_ok=True)
+    partial = FOUND.with_suffix(".partial")
+    partial.write_text(json.dumps(found, indent=2), encoding="utf-8")
+    partial.chmod(0o644)
+    partial.replace(FOUND)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

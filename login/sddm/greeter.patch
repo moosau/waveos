@@ -1,0 +1,327 @@
+--- a/src/common/Configuration.h
++++ b/src/common/Configuration.h
+@@ -51,7 +51,7 @@
+         //  Name   Entries (but it's a regular class again)
+         Section(Theme,
+             Entry(ThemeDir,            QString,     _S(DATA_INSTALL_DIR "/themes"),             _S("Theme directory path"));
+-            Entry(Current,             QString,     _S("ubuntu-theme"),                         _S("Current theme name"));
++            Entry(Current,             QString,     QString(),                                  _S("Current theme name. Empty uses the built-in login interface"));
+             Entry(FacesDir,            QString,     _S(DATA_INSTALL_DIR "/faces"),              _S("Global directory for user avatars\n"
+                                                                                                    "The files should be named <username>.face.icon"));
+             Entry(CursorTheme,         QString,     QString(),                                  _S("Cursor theme used in the greeter"));
+--- a/src/common/ThemeConfig.cpp
++++ b/src/common/ThemeConfig.cpp
+@@ -73,6 +73,12 @@
+         }
+     }
+ 
++    void ThemeConfig::overlay(const QString &path) {
++        const QSettings overrides(path, QSettings::IniFormat);
++        for (const QString &key : overrides.allKeys())
++            insert(key, overrides.value(key));
++    }
++
+     QVariant ThemeConfig::value(const QString &key, const QVariant &def) {
+         if (!contains(key)) {
+             return def;
+--- a/src/common/ThemeConfig.h
++++ b/src/common/ThemeConfig.h
+@@ -30,6 +30,8 @@
+         explicit ThemeConfig(const QString &path, QObject *parent = nullptr);
+ 
+         void setTo(const QString &path);
++        // Lays the values in another file over the ones already loaded.
++        void overlay(const QString &path);
+ 
+         // Also provide QVariantMap's value(key, default) method
+         using QQmlPropertyMap::value;
+--- a/src/greeter/CMakeLists.txt
++++ b/src/greeter/CMakeLists.txt
+@@ -27,21 +27,33 @@
+     GreeterProxy.cpp
+     KeyboardLayout.cpp
+     KeyboardModel.cpp
++    NetworkStatus.cpp
++    PowerStatus.cpp
+     ScreenModel.cpp
+     SessionModel.cpp
+     UserModel.cpp
++    UserWallpapers.cpp
+     waylandkeyboardbackend.cpp
+     waylandkeyboardbackend.h
+     XcbKeyboardBackend.cpp
+ )
+ 
+-configure_file("theme.qrc" "theme.qrc")
+-configure_file("theme/metadata.desktop.in" "theme/metadata.desktop" @ONLY)
++# The login interface is compiled in: every file under interface/ becomes a resource, at the
++# same relative path, so the QML finds its components, pictures and fonts as it would on disk.
++set(INTERFACE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/interface")
++file(GLOB_RECURSE INTERFACE_FILES RELATIVE "${INTERFACE_DIR}" CONFIGURE_DEPENDS "${INTERFACE_DIR}/*")
++set(INTERFACE_QRC "<!DOCTYPE RCC><RCC version=\"1.0\">\n<qresource prefix=\"/theme\">\n")
++foreach(INTERFACE_FILE ${INTERFACE_FILES})
++    string(APPEND INTERFACE_QRC "    <file alias=\"${INTERFACE_FILE}\">${INTERFACE_DIR}/${INTERFACE_FILE}</file>\n")
++endforeach()
++string(APPEND INTERFACE_QRC "</qresource>\n</RCC>\n")
++file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/interface.qrc" "${INTERFACE_QRC}")
+ 
+-qt_add_resources(RESOURCES ${CMAKE_CURRENT_BINARY_DIR}/theme.qrc)
++qt_add_resources(RESOURCES ${CMAKE_CURRENT_BINARY_DIR}/interface.qrc)
+ 
+ add_executable(${GREETER_TARGET} ${GREETER_SOURCES} ${RESOURCES})
+ target_link_libraries(${GREETER_TARGET}
++                      Qt${QT_MAJOR_VERSION}::DBus
+                       Qt${QT_MAJOR_VERSION}::Quick
+                       ${LIBXCB_LIBRARIES}
+                       ${LIBXKB_LIBRARIES})
+--- a/src/greeter/GreeterApp.cpp
++++ b/src/greeter/GreeterApp.cpp
+@@ -29,6 +29,9 @@
+ #include "ThemeMetadata.h"
+ #include "UserModel.h"
+ #include "KeyboardModel.h"
++#include "PowerStatus.h"
++#include "NetworkStatus.h"
++#include "UserWallpapers.h"
+ 
+ #include "MessageHandler.h"
+ 
+@@ -51,6 +54,10 @@
+ 
+ static const QEvent::Type StartupEventType = static_cast<QEvent::Type>(QEvent::registerEventType());
+ 
++// The login interface compiled into this binary, and the file that restyles it.
++static const QString BuiltInInterface = QStringLiteral("qrc:/theme");
++static const QString BuiltInInterfaceSettings = QStringLiteral("/etc/sddm/login.conf");
++
+ namespace SDDM {
+     GreeterApp::GreeterApp(QObject *parent)
+         : QObject(parent)
+@@ -65,6 +72,14 @@
+         // Create models
+         m_sessionModel = new SessionModel();
+         m_keyboard = new KeyboardModel();
++        m_power = new PowerStatus(this);
++        m_network = new NetworkStatus(this);
++        m_wallpapers = new UserWallpapers(this);
++    }
++
++    bool GreeterApp::usesBuiltInInterface() const
++    {
++        return m_themePath == BuiltInInterface;
+     }
+ 
+     bool GreeterApp::isTestModeEnabled() const
+@@ -96,17 +111,21 @@
+     {
+         m_themePath = path;
+         if (m_themePath.isEmpty())
+-            m_themePath = QLatin1String("qrc:/theme");
++            m_themePath = BuiltInInterface;
++
++        // QML is loaded by URL, but QSettings opens files, and to a file a resource is
++        // ":/theme", not "qrc:/theme".
++        const QString filesPath = usesBuiltInInterface() ? QStringLiteral(":/theme") : m_themePath;
+ 
+         // Read theme metadata
+-        const QString metadataPath = QStringLiteral("%1/metadata.desktop").arg(m_themePath);
++        const QString metadataPath = QStringLiteral("%1/metadata.desktop").arg(filesPath);
+         if (m_metadata)
+             m_metadata->setTo(metadataPath);
+         else
+             m_metadata = new ThemeMetadata(metadataPath);
+ 
+         // Get theme config file
+-        QString configFile = QStringLiteral("%1/%2").arg(m_themePath).arg(m_metadata->configFile());
++        QString configFile = QStringLiteral("%1/%2").arg(filesPath).arg(m_metadata->configFile());
+ 
+         // Read theme config
+         if (m_themeConfig)
+@@ -114,6 +133,10 @@
+         else
+             m_themeConfig = new ThemeConfig(configFile, this);
+ 
++        // A resource cannot be edited, so the built-in interface takes its changes from /etc.
++        if (usesBuiltInInterface())
++            m_themeConfig->overlay(BuiltInInterfaceSettings);
++
+         const bool themeNeedsAllUsers = m_themeConfig->value(QStringLiteral("needsFullUserModel"), true).toBool();
+         if(m_userModel && themeNeedsAllUsers && !m_userModel->containsAllUsers()) {
+             // The theme needs all users, but the current user model doesn't have them -> recreate
+@@ -168,6 +191,9 @@
+         });
+ 
+         view->engine()->addImportPath(QStringLiteral(IMPORTS_INSTALL_DIR));
++        // The built-in interface carries its own virtual keyboard style.
++        if (usesBuiltInInterface())
++            view->engine()->addImportPath(BuiltInInterface + QStringLiteral("/components"));
+ 
+         // connect proxy signals
+         connect(m_proxy, &GreeterProxy::loginSucceeded, view, &QQuickView::close);
+@@ -190,6 +216,9 @@
+         view->rootContext()->setContextProperty(QStringLiteral("config"), m_themeConfig);
+         view->rootContext()->setContextProperty(QStringLiteral("sddm"), m_proxy);
+         view->rootContext()->setContextProperty(QStringLiteral("keyboard"), m_keyboard);
++        view->rootContext()->setContextProperty(QStringLiteral("power"), m_power);
++        view->rootContext()->setContextProperty(QStringLiteral("network"), m_network);
++        view->rootContext()->setContextProperty(QStringLiteral("wallpapers"), m_wallpapers);
+         view->rootContext()->setContextProperty(QStringLiteral("primaryScreen"), QGuiApplication::primaryScreen() == screen);
+         view->rootContext()->setContextProperty(QStringLiteral("__sddm_errors"), QString());
+ 
+@@ -202,10 +231,17 @@
+             mainScriptUrl = QUrl::fromLocalFile(mainScript);
+ 
+         // load theme from resources when an error has occurred
+-        connect(view, &QQuickView::statusChanged, this, [view](QQuickView::Status status) {
++        const QUrl builtInScript(BuiltInInterface + QStringLiteral("/Main.qml"));
++        connect(view, &QQuickView::statusChanged, this, [view, builtInScript](QQuickView::Status status) {
+             if (status != QQuickView::Error)
+                 return;
+ 
++            // Nothing to fall back to when it is the built-in interface that failed.
++            if (view->source() == builtInScript) {
++                qCritical() << "The built-in interface failed to load:" << view->errors();
++                return;
++            }
++
+             QString errors;
+             const auto errorList = view->errors();
+             for(const QQmlError &e : errorList) {
+@@ -215,7 +251,7 @@
+ 
+             qWarning() << "Fallback to embedded theme";
+             view->rootContext()->setContextProperty(QStringLiteral("__sddm_errors"), errors);
+-            view->setSource(QUrl(QStringLiteral("qrc:/theme/Main.qml")));
++            view->setSource(builtInScript);
+         });
+ 
+         // set main script as source
+--- a/src/greeter/GreeterApp.h
++++ b/src/greeter/GreeterApp.h
+@@ -36,6 +36,9 @@
+     class UserModel;
+     class GreeterProxy;
+     class KeyboardModel;
++    class PowerStatus;
++    class NetworkStatus;
++    class UserWallpapers;
+ 
+ 
+     class GreeterApp : public QObject
+@@ -76,7 +79,11 @@
+         UserModel *m_userModel { nullptr };
+         GreeterProxy *m_proxy { nullptr };
+         KeyboardModel *m_keyboard { nullptr };
++        PowerStatus *m_power { nullptr };
++        NetworkStatus *m_network { nullptr };
++        UserWallpapers *m_wallpapers { nullptr };
+ 
++        bool usesBuiltInInterface() const;
+         void startup();
+         void activatePrimary();
+     };
+--- a/src/daemon/Display.cpp
++++ b/src/daemon/Display.cpp
+@@ -308,6 +308,8 @@
+         if (!m_started)
+             return;
+ 
++        m_nextLogin = nullptr;
++
+         // stop the greeter
+         m_greeter->stop();
+ 
+@@ -331,6 +333,19 @@
+     void Display::login(QLocalSocket *socket,
+                         const QString &user, const QString &password,
+                         const Session &session) {
++        // One password is checked at a time, and a refusal is told a moment before the program
++        // that checked it has gone: a long moment on a busy computer. A login asked for in it
++        // was dropped with no answer. It waits for that program to go, and is then checked as
++        // any other; of several, the last. Never once a password was right: the checker is then
++        // the session's, and goes when that ends.
++        if (m_auth->isActive() && !m_accepted) {
++            m_nextLogin = [this, asker = QPointer<QLocalSocket>(socket), user, password, session] {
++                if (asker)
++                    login(asker, user, password, session);
++            };
++            return;
++        }
++
+         m_socket = socket;
+ 
+         //the SDDM user has special privileges that skip password checking so that we can load the greeter
+@@ -392,6 +407,7 @@
+             return false;
+         }
+ 
++        m_accepted = false;
+         m_passPhrase = password;
+ 
+         // sanity check
+@@ -485,6 +501,8 @@
+         }
+ 
+         if (success) {
++            m_accepted = true;
++            m_nextLogin = nullptr;
+             qDebug() << "Authentication for user " << user << " successful";
+ 
+             // The greeter will exit naturally as part of the session
+@@ -516,7 +534,9 @@
+                 emit loginSucceeded(m_socket);
+         } else if (m_socket) {
+             qDebug() << "Authentication for user " << user << " failed";
+-            emit loginFailed(m_socket);
++            // With another waiting, this is not that one's answer.
++            if (!m_nextLogin)
++                emit loginFailed(m_socket);
+         }
+         m_socket = nullptr;
+     }
+@@ -537,7 +557,7 @@
+             return;
+ 
+         m_socketServer->informationMessage(m_socket, message);
+-        if (error == Auth::ERROR_AUTHENTICATION)
++        if (error == Auth::ERROR_AUTHENTICATION && !m_nextLogin)
+             emit loginFailed(m_socket);
+     }
+ 
+@@ -547,8 +567,12 @@
+         // we want to avoid greeter from restarting when an authentication
+         // error happens (in this case we want to show the message from the
+         // greeter
+-        if (status != Auth::HELPER_AUTH_ERROR)
++        if (status != Auth::HELPER_AUTH_ERROR) {
+             stop();
++        } else if (m_nextLogin) {
++            const auto next = std::exchange(m_nextLogin, nullptr);
++            next();
++        }
+     }
+ 
+     void Display::slotRequestChanged() {
+--- a/src/daemon/Display.h
++++ b/src/daemon/Display.h
+@@ -29,6 +29,9 @@
+ #include "Auth.h"
+ #include "Session.h"
+ 
++#include <functional>
++#include <utility>
++
+ class QLocalSocket;
+ 
+ namespace SDDM {
+@@ -109,6 +112,10 @@
+         Seat *m_seat { nullptr };
+         SocketServer *m_socketServer { nullptr };
+         QPointer<QLocalSocket> m_socket;
++        // A login asked for while the program that checked the last one had not gone yet.
++        std::function<void()> m_nextLogin;
++        // The last password checked was right, and its session is starting or runs.
++        bool m_accepted { false };
+         Greeter *m_greeter { nullptr };
+ 
+     private slots:

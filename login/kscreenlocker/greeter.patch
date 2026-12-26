@@ -1,0 +1,91 @@
+--- a/greeter/CMakeLists.txt
++++ b/greeter/CMakeLists.txt
+@@ -24,6 +24,14 @@
+ 
+ set(kscreenlocker_greet_SRCS
+    greeterapp.cpp
++   interfacehost.cpp
++   interfacehost.h
++   NetworkStatus.cpp
++   NetworkStatus.h
++   PowerStatus.cpp
++   PowerStatus.h
++   UserWallpapers.cpp
++   UserWallpapers.h
+    main.cpp
+    powermanagement.cpp
+    noaccessnetworkaccessmanagerfactory.cpp
+@@ -40,6 +48,18 @@
+ 
+ qt_add_resources(kscreenlocker_greet_SRCS fallbacktheme.qrc)
+ 
++# The login interface is compiled in: every file under interface/ becomes a resource, at the
++# same relative path, so the QML finds its components, pictures and fonts as it would on disk.
++set(INTERFACE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/interface")
++file(GLOB_RECURSE INTERFACE_FILES RELATIVE "${INTERFACE_DIR}" CONFIGURE_DEPENDS "${INTERFACE_DIR}/*")
++set(INTERFACE_QRC "<!DOCTYPE RCC><RCC version=\"1.0\">\n<qresource prefix=\"/theme\">\n")
++foreach(INTERFACE_FILE ${INTERFACE_FILES})
++    string(APPEND INTERFACE_QRC "    <file alias=\"${INTERFACE_FILE}\">${INTERFACE_DIR}/${INTERFACE_FILE}</file>\n")
++endforeach()
++string(APPEND INTERFACE_QRC "</qresource>\n</RCC>\n")
++file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/interface.qrc" "${INTERFACE_QRC}")
++qt_add_resources(kscreenlocker_greet_SRCS ${CMAKE_CURRENT_BINARY_DIR}/interface.qrc)
++
+ ecm_add_wayland_client_protocol(kscreenlocker_greet_SRCS
+     PROTOCOL ../protocols/ksld.xml
+     BASENAME ksld
+@@ -58,6 +78,7 @@
+     KF6::WindowSystem
+     KF6::I18nQml
+     Plasma::PlasmaQuick
++    Qt::DBus
+     Qt::Quick
+     Qt::Qml
+     X11::X11
+--- a/greeter/greeterapp.cpp
++++ b/greeter/greeterapp.cpp
+@@ -62,6 +62,7 @@
+ //
+ #include <xcb/xcb.h>
+ 
++#include "interfacehost.h"
+ #include "pamauthenticator.h"
+ #include "pamauthenticators.h"
+ 
+@@ -384,8 +385,22 @@
+         });
+     }
+ 
+-    view->setSource(m_mainQmlPath);
+-    // on error, load the fallback lockscreen to not lock the user out of the system
++    // The lock screen is the login interface, the same one the display manager shows.
++    auto authentication = LoginInterface::install(view, view->engine().get(), context, m_authenticators);
++    connect(authentication, &LoginInterface::Authentication::finished, view->engine().get(), &QQmlEngine::quit);
++    view->setSource(LoginInterface::mainScript());
++    const bool showsLoginInterface = view->status() == QQmlComponent::Ready;
++
++    // on error, load the shell's own lockscreen, and failing that the fallback one,
++    // to not lock the user out of the system
++    if (!showsLoginInterface) {
++        qCWarning(KSCREENLOCKER_GREET) << "Failed to load the login interface, falling back to the shell's lockscreen";
++        for (const auto &error : view->errors()) {
++            qCWarning(KSCREENLOCKER_GREET) << error;
++        }
++        context->setContextProperty(QStringLiteral("config"), m_shellIntegration->configuration());
++        view->setSource(m_mainQmlPath);
++    }
+     if (view->status() != QQmlComponent::Ready) {
+         static const QUrl fallbackUrl(QUrl(QStringLiteral("qrc:/fallbacktheme/LockScreen.qml")));
+ 
+@@ -409,7 +424,10 @@
+ 
+     // we need to set this wallpaper properties separately after the lockscreen QML is loaded
+     // this is because we need to anchor to the view that gets loaded
+-    setWallpaperItemProperties(wallpaperObj, view);
++    // The login interface draws its own background, so the wallpaper plugin stays out of it.
++    if (!showsLoginInterface) {
++        setWallpaperItemProperties(wallpaperObj, view);
++    }
+ 
+     QQmlProperty lockProperty(view->rootObject(), QStringLiteral("locked"));
+     lockProperty.write(m_immediateLock || (!m_noLock && !m_delayedLockTimer));

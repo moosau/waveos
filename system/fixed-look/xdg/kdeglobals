@@ -1,0 +1,39 @@
+# Installed as /etc/xdg/kdeglobals. The pages of KDE's System Settings that choose a theme of
+# some kind are hidden; "Global Theme", with its light and dark, is the one that stays.
+[KDE Control Module Restrictions][$i]
+kcm_colors=false
+kcm_cursortheme=false
+kcm_desktoptheme=false
+kcm_icons=false
+kcm_kwindecoration=false
+kcm_splashscreen=false
+kcm_style=false
+
+# Only this key of the group: the group also holds which global theme is in use, and
+# that has to stay changeable for light and dark.
+[KDE]
+widgetStyle[$i]=Breeze
+# The look an account has until it chooses light or dark: WaveOS Light. Without this,
+# Kubuntu's settings (read after these) make Kubuntu's own look the default, and Plasma
+# rebuilds the account's defaults from it at login, Breeze's icons and all, so every app
+# whose icon only WaveOS has shows a blank page in the Dock.
+LookAndFeelPackage=org.kde.breeze.desktop
+
+# The interface font: Inter. Measured (menus, Control Center and the Store at 2x,
+# 2026-11-21) against the design kit's type, Inter's 13-pixel regular comes within 2% of
+# its widths and 0.1 pt of its heights, with as much ink; Noto Sans, the default it
+# replaces, was as wide at 13 regular but a seventh lighter, and 10 to 16% wider in
+# semibold and bold, having no semibold of its own.
+# Not pinned: an account can still choose another font. The size stays KDE's 10 points.
+[General]
+font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Inter,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+
+# Icon theme for every Qt program, including ones started without Plasma's session
+# environment. WaveOS inherits Breeze's symbolic icons for Settings and the menu bar.
+# Not pinned: the look in use (WaveOS Light or WaveOS Dark) names its own, so that the signs
+# in a light window are dark ones.
+[Icons]
+Theme=WaveOS

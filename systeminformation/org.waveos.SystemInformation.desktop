@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=System Information
+GenericName=System Report
+Comment=See the computer's hardware, network and software in detail
+Exec=waveos-systeminformation
+Icon=org.waveos.SystemInformation
+Categories=System;Qt;
+Keywords=system;report;hardware;software;usb;pci;memory;processor;about;specifications;
+StartupWMClass=waveos-systeminformation

@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Category": "Appearance",
+        "Description": "Liquid Wave: what is behind glass blurred, bent at its edge and lit along its rim",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "WaveOS Glass"
+    },
+    "org.kde.kwin.effect": {
+        "enabledByDefaultMethod": true
+    }
+}

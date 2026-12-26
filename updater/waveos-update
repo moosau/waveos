@@ -1,0 +1,590 @@
+#!/bin/sh
+# Updates WaveOS to the release the last check found. Run as root, by waveos-update.service,
+# which the shell or Settings starts when the update is accepted, or a timer at the time
+# chosen in Settings' "Update Tonight" (waveos-update-schedule). Started by that timer, it
+# restarts the computer when it is done.
+#
+#   waveos-update             update to the release found
+#   waveos-update rollback    put back the release installed before this one
+#   waveos-update install <bundle file>
+#                             install a release from its bundle, a file (from a USB stick,
+#                             say), without the network; the signed manifest
+#                             waveos-release.json and its signature waveos-release.json.sig
+#                             must sit beside the bundle, which keeps the name its manifest
+#                             gives it
+#
+# A release is fetched ready-built where it can be: its bundle (scripts/release-build.sh)
+# holds what was compiled for it, and installing that takes minutes. A machine whose
+# Ubuntu packages are not at the versions the bundle was built against has the release's
+# source fetched and compiled here instead. Both come from the release's assets and both
+# are checked against a signed manifest of their SHA-256 (waveos-release.json, signed with
+# WaveOS's release key, /usr/libexec/waveos-release-key.pem), which is itself checked
+# against that key: without a valid signature, or with a missing or different checksum,
+# nothing is unpacked. There is no unsigned fallback.
+# Either way the release is kept, as /var/lib/waveos/bundles/<version>, beside the one
+# before it: when installing stops, or what was installed is not whole (waveos-health),
+# the one before is installed again from what was kept, and the update counts as failed.
+#
+# How far it has got is written to /var/lib/waveos/update-state as it goes, one word and a
+# line of detail, for the shell and Settings to show: "running <stage>", "done", or
+# "failed <why>". How many of install.sh's stages are done goes to
+# /var/lib/waveos/update-progress beside it, "<done> <in all> <installing started, in seconds since
+# 1970>", for Settings to draw a bar and tell the time left by.
+set -eu
+
+REPOSITORY=moosau/waveos
+API=https://api.github.com/repos/$REPOSITORY
+token_file=/etc/waveos/update-token
+found=/var/lib/waveos/update.json
+state=/var/lib/waveos/update-state
+progress=/var/lib/waveos/update-progress
+bundles=/var/lib/waveos/bundles
+# Which kept release is installed now, and which was before it.
+current=$bundles/current
+before=$bundles/before
+work=/var/cache/waveos/update
+log=/var/log/waveos-update.log
+scheduled=/var/lib/waveos/update-scheduled
+own_releases=/usr/libexec/waveos-own-releases
+# The public half of the release signing key: what every manifest must be signed with.
+release_key=/usr/libexec/waveos-release-key.pem
+manifest_name=waveos-release.json
+signature_name=waveos-release.json.sig
+
+say() {
+    printf '%s\n' "$*" > "$state.partial"
+    chmod 644 "$state.partial"
+    mv "$state.partial" "$state"
+}
+counted() {
+    printf '%s\n' "$*" > "$progress.partial"
+    chmod 644 "$progress.partial"
+    mv "$progress.partial" "$progress"
+}
+failed() {
+    say "failed $*"
+    rm -rf "$work"
+    exit 1
+}
+note() {
+    printf '== %s\n' "$*" >> "$log"
+}
+
+# A request to GitHub. A public release needs no token; a token, where a machine has one
+# that may read a private mirror, goes through a file only root can read.
+fetch() {
+    accept=$1
+    url=$2
+    output=$3
+    if [ -f "$token_file" ]; then
+        ( umask 077; printf 'Authorization: Bearer %s\nAccept: %s\nUser-Agent: waveos-update\n' "$(cat "$token_file")" "$accept" > "$work/header" )
+    else
+        ( umask 077; printf 'Accept: %s\nUser-Agent: waveos-update\n' "$accept" > "$work/header" )
+    fi
+    curl --silent --show-error --fail --location --retry 3 --header @"$work/header" --output "$output" "$url"
+    status=$?
+    rm -f "$work/header"
+    return $status
+}
+
+# The SHA-256 of a file, as 64 lowercase hex digits.
+sha256() {
+    sha256sum "$1" | cut -d' ' -f1
+}
+
+# Whether a manifest is signed by WaveOS's release key, over the manifest's exact bytes.
+# Fails closed: no key, no openssl, or any mismatch is not trusted.
+verify_signature() {
+    [ -f "$release_key" ] || { note "the release signing key is missing: $release_key"; return 1; }
+    command -v openssl > /dev/null 2>&1 || { note "openssl is not installed, so releases cannot be verified"; return 1; }
+    openssl dgst -sha256 -verify "$release_key" -signature "$2" "$1" >> "$log" 2>&1
+}
+
+# Whether a manifest says it is for this release, this repository and this version, and
+# what it gives as the bundle's and the source's SHA-256. Prints the two, a line each.
+# Fails closed on anything else: a wrong field, a missing asset, or a checksum that is
+# not 64 lowercase hex digits.
+manifest_hashes() {
+    python3 - "$1" "$2" "$REPOSITORY" << 'PY'
+import json, re, sys
+path, version, repository = sys.argv[1:4]
+def wrong(why):
+    print(f"the manifest is not for WaveOS {version}: {why}", file=sys.stderr)
+    sys.exit(1)
+try:
+    manifest = json.load(open(path, encoding="utf-8"))
+except (OSError, ValueError) as problem:
+    wrong(f"it could not be read: {problem}")
+if not isinstance(manifest, dict):
+    wrong("it is not a JSON object")
+if type(manifest.get("format")) is not int or manifest["format"] != 1:
+    wrong("its format is not 1")
+if manifest.get("repository") != repository:
+    wrong("it is for another repository")
+if manifest.get("version") != version or manifest.get("tag") != "v" + version:
+    wrong("its version or tag is another")
+if not isinstance(manifest.get("commit"), str) or not re.fullmatch(r"[0-9a-f]{40}", manifest["commit"]):
+    wrong("its commit is not a full commit id")
+assets = manifest.get("assets")
+if not isinstance(assets, list):
+    wrong("it lists no assets")
+wanted = dict(
+    bundle=f"waveos-{version}-bundle.tar.zst",
+    source=f"waveos-{version}-source.tar.gz",
+)
+hashes = {}
+for asset in assets:
+    if not isinstance(asset, dict):
+        wrong("an asset is not an object")
+    name, digest = asset.get("name"), asset.get("sha256")
+    if not isinstance(name, str) or not isinstance(digest, str):
+        wrong("an asset has no name or SHA-256")
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        wrong(f"the SHA-256 of {name} is not 64 lowercase hex digits")
+    if name in hashes:
+        wrong(f"{name} is listed twice")
+    hashes[name] = digest
+for kind, name in wanted.items():
+    if name not in hashes:
+        wrong(f"there is no {kind} asset named {name}")
+print(hashes[wanted["bundle"]])
+print(hashes[wanted["source"]])
+PY
+}
+
+# Reads the member names of an archive, a line each, and prints the one folder they all
+# sit in. Fails on an entry outside it, or a path that could be written elsewhere.
+one_folder() {
+    python3 -c '
+import sys
+top = None
+for line in sys.stdin:
+    name = line.rstrip("\n")
+    if not name:
+        continue
+    if name.endswith("/"):
+        name = name[:-1]
+    if not name or name.startswith("/"):
+        sys.exit(1)
+    parts = name.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        sys.exit(1)
+    if top is None:
+        top = parts[0]
+    elif parts[0] != top:
+        sys.exit(1)
+if top is None:
+    sys.exit(1)
+print(top)
+'
+}
+
+# The folder a bundle unpacks into: its one top folder, and nothing beside it.
+bundle_folder() {
+    ( zstd -q -d -c "$1" 2> /dev/null | tar -tf - 2> /dev/null ) | one_folder
+}
+
+# The folder a source archive unpacks into, the same way.
+source_folder() {
+    tar -tzf "$1" 2> /dev/null | one_folder
+}
+
+# Whether this release is strictly newer than the one installed now, compared as numbers.
+# Fails closed when the installed version cannot be read or either is not a version.
+is_newer() {
+    [ -f /usr/share/waveos/VERSION ] || return 1
+    installed=$(tr -d '[:space:]' < /usr/share/waveos/VERSION)
+    python3 - "$1" "$installed" << 'PY' 2>> "$log"
+import re, sys
+def parts(version):
+    version = version.removeprefix("v")
+    if not re.fullmatch(r"[0-9]+(\.[0-9]+)*", version):
+        raise ValueError(version)
+    return [int(part) for part in version.split(".")]
+try:
+    new, old = parts(sys.argv[1]), parts(sys.argv[2])
+except ValueError as problem:
+    print(f"the version could not be compared: {problem}", file=sys.stderr)
+    sys.exit(1)
+while len(new) < len(old):
+    new.append(0)
+while len(old) < len(new):
+    old.append(0)
+sys.exit(0 if new > old else 1)
+PY
+}
+
+# Installs a kept release with install.sh, following its stages for the shell and
+# Settings. With "built", from what was compiled for it; otherwise compiling it.
+install_release() {
+    place=$1
+    how=$2
+    # Its install.sh is run as root: not where another could have written it.
+    if ! others=$($own_releases --check "$place" 2>&1); then
+        note "$(basename "$place") is not installed: ${others:-who can change it could not be found out}"
+        return 1
+    fi
+    stages=$(sed -n 's/^STAGES="\(.*\)"$/\1/p' "$place/source/install.sh" | wc -w)
+    # The time left is told by how long the stages done have taken, so the clock starts
+    # here: counted from the start of the update, the minutes the release took to download
+    # went to the first stage, and the first stage done said an update of a few minutes
+    # had an hour and more to go.
+    installing_since=$(date +%s)
+    counted 0 "$stages" "$installing_since"
+    if [ "$how" = built ]; then
+        ( cd "$place/source" && WAVEOS_PREBUILT=1 WAVEOS_BUILD_DIR="$place/build" sh install.sh ) >> "$log" 2>&1 &
+    else
+        ( cd "$place/source" && WAVEOS_BUILD_DIR="$place/build" sh install.sh ) >> "$log" 2>&1 &
+    fi
+    installing=$!
+    while kill -0 "$installing" 2> /dev/null; do
+        stage=$(sed -n 's/^== \([a-z-]*\)$/\1/p' "$log" | tail -n 1)
+        named=$(grep -c '^== [a-z-]*$' "$log" || true)
+        counted "$(( named > 0 ? named - 1 : 0 ))" "$stages" "$installing_since"
+        say "running ${stage:-starting}"
+        sleep 5
+    done
+    wait "$installing"
+}
+
+# Whether a release was installed whole, by the health check that came with it.
+whole() {
+    place=$1
+    sh "$place/source/updater/waveos-health" "$place/build" >> "$log" 2>&1
+}
+
+# Stands before dpkg while a release is put back, in a folder of its own at the start of PATH: the
+# release's own scripts install its packages, whatever is installed. Packages newer than those
+# stay, since the older would take back mends of Ubuntu's, security ones too. Not the login and
+# lock screens (sddm, kscreenlocker): WaveOS's own interface is built into those, and has to be
+# the one of the release around it, whose files it reads and is read by; and a login that went
+# wrong is a reason to go back. What was kept is written to a list, a package a line.
+#   keep_newer <folder>
+exactly="sddm libkscreenlocker6 kde-config-screenlocker"
+keep_newer() {
+    mkdir -p "$1"
+    : > "$1/kept"
+    { printf '#!/bin/sh\nexactly=" %s "\nkept="%s"\n' "$exactly" "$1/kept"; cat << 'DPKG'; } > "$1/dpkg"
+PATH=${PATH#*:}
+[ "${1:-}" = -i ] || exec dpkg "$@"
+newer=
+# Those given at once are of one source, at one version: all of them go in, or none.
+for file in "$@"; do
+    [ "$file" != -i ] || continue
+    package=$(dpkg-deb -f "$file" Package)
+    case "$exactly" in *" $package "*) exec dpkg "$@" ;; esac
+    have=$(dpkg-query -W -f='${Version}' "$package" 2> /dev/null) || continue
+    ! dpkg --compare-versions "$have" gt "$(dpkg-deb -f "$file" Version)" || newer="$newer $package"
+done
+[ -n "$newer" ] || exec dpkg "$@"
+echo "kept, being newer than the release's:$newer"
+printf '%s\n' $newer >> "$kept"
+DPKG
+    chmod 755 "$1/dpkg"
+}
+
+# Whether the release put back is whole, but for the packages that were kept.
+whole_but_kept() {
+    wrong=$(sh "$1/source/updater/waveos-health" "$1/build" 2>&1) && return 0
+    printf '%s\n' "$wrong" >> "$log"
+    while read -r package; do
+        wrong=$(printf '%s\n' "$wrong" | grep -v "^$package is at " || true)
+    done < "$2"
+    [ -z "$wrong" ]
+}
+
+# What installed packages ask of others and do not have, a line each: an older package put back
+# can be too old for one beside it, which dpkg installs all the same and its --audit does not tell.
+# It is only said, never mended here: apt's way of mending can be to remove the desktop. Fails
+# when it could not be looked at.
+unmet() {
+    checked=$(LC_ALL=C apt-get check 2> /dev/null) && return 0
+    said=$(printf '%s\n' "$checked" | sed -n '/Depends: /{s/^[[:space:]]*//;p;}' |
+        awk '{ if ($2 == ":") { package = $1; sub(/^[^ ]+ : /, "") } print package " " $0 }' | sort -u)
+    [ -n "$said" ] || return 1
+    printf '%s\n' "$said"
+}
+
+# The release installed before, installed again from what was kept of it. True when that
+# went well.
+put_back() {
+    [ -L "$before" ] || return 1
+    old=$(readlink -f "$before")
+    [ -f "$old/complete" ] || return 1
+    note "putting back $(basename "$old")"
+    say "running Putting back $(basename "$old")"
+    mkdir -p "$work"
+    unmet > "$work/unmet-before" || true
+    keep_newer "$work/keep"
+    ( PATH="$work/keep:$PATH"; export PATH; install_release "$old" built ) || return 1
+    # One of Ubuntu's own that was kept is not to be held at that version.
+    while read -r package; do
+        case "$(dpkg-query -W -f='${Version}' "$package")" in *+waveos*) ;; *) apt-mark unhold "$package" >> "$log" 2>&1 || true ;; esac
+    done < "$work/keep/kept"
+    # Only what going back has done; it does not make going back a failure.
+    asks=
+    lacking=
+    if unmet > "$work/unmet-now"; then
+        asks=$(grep -vxFf "$work/unmet-before" "$work/unmet-now" || true)
+        [ -z "$asks" ] || lacking="some of Ubuntu's packages now lack something they need"
+    else
+        lacking="whether Ubuntu's packages have all they need could not be checked"
+    fi
+    [ -z "$lacking" ] || note "$lacking; nothing was changed for it${asks:+:
+$asks}"
+    whole_but_kept "$old" "$work/keep/kept" || return 1
+    ln -sfn "$old" "$current"
+    rm -f "$before"
+}
+
+# Keeps the release now installed and the one before it, and nothing else.
+tidy() {
+    keep_current=$(readlink -f "$current" 2> /dev/null || true)
+    keep_before=$(readlink -f "$before" 2> /dev/null || true)
+    for kept in "$bundles"/*/; do
+        kept=${kept%/}
+        [ ! -L "$kept" ] || continue
+        [ "$kept" = "$keep_current" ] || [ "$kept" = "$keep_before" ] || rm -rf "$kept"
+    done
+}
+
+mkdir -p "$bundles"
+started=$(date +%s)
+rm -f "$progress"
+
+if [ "${1:-}" = rollback ]; then
+    : > "$log"
+    [ -L "$before" ] || failed "there is no release kept from before this one"
+    put_back || failed "the release before could not be put back; see $log"
+    rm -rf "$work"
+    say "done"
+    [ -z "$lacking" ] || printf 'The release before is back, but %s.\n%s\n' "$lacking" "$asks" >&2
+    exit 0
+fi
+
+# Put off to a time chosen in Settings: started at that time (by its timer, give or take
+# a little), the computer is restarted when the update is done; started by hand before
+# then, the time is dropped and nothing restarts. Either way it is not run again then.
+restart_after=false
+if [ -f "$scheduled" ]; then
+    at=$(cat "$scheduled")
+    case "$at" in
+        *[!0-9]* | "") ;;
+        *) [ "$(date +%s)" -ge $(( at - 120 )) ] && restart_after=true ;;
+    esac
+    /usr/libexec/waveos-update-schedule cancel || true
+fi
+
+# From a file: the release is the one the bundle holds, its only folder, and nothing is
+# unpacked until the signed manifest beside it names that bundle, version and checksum.
+bundle_file=
+if [ "${1:-}" = install ]; then
+    bundle_file=$(readlink -f "${2:?the bundle file}")
+    [ -f "$bundle_file" ] || failed "there is no bundle at $2"
+    version=$(bundle_folder "$bundle_file") || failed "$2 is not a bundle of WaveOS"
+    # A release's name is its folder: nothing that could lead out of the bundles folder.
+    case "$version" in
+        "" | . | .. | *[!0-9A-Za-z._-]*) failed "$2 is not a bundle of WaveOS" ;;
+    esac
+    tag=v$version
+else
+    tag=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["tag"])' "$found") || failed "no release to update to"
+    case "$tag" in
+        v?*) ;;
+        *) failed "no release to update to" ;;
+    esac
+    version=${tag#v}
+    case "$version" in
+        "" | . | .. | *[!0-9A-Za-z._-]*) failed "no release to update to" ;;
+    esac
+fi
+place=$bundles/$version
+[ "$(readlink -f "$current" 2> /dev/null)" != "$place" ] || failed "$version is installed already"
+
+say "running Downloading"
+: > "$log"
+rm -rf "$work"
+mkdir -p "$work"
+# Nothing is installed that cannot be checked against WaveOS's release key.
+command -v openssl > /dev/null 2>&1 || failed "openssl is not installed, so the release cannot be verified"
+[ -f "$release_key" ] || failed "the release signing key is missing: $release_key"
+
+manifest=$work/$manifest_name
+signature=$work/$signature_name
+bundle_name=waveos-$version-bundle.tar.zst
+source_name=waveos-$version-source.tar.gz
+
+how=compile
+if [ -n "$bundle_file" ]; then
+    # From a file: the signed manifest and its signature sit beside the bundle, and
+    # nothing is unpacked that they do not name and checksum.
+    bundle_dir=$(dirname "$bundle_file")
+    cp "$bundle_dir/$manifest_name" "$manifest" 2> /dev/null || failed "there is no signed manifest beside $2: $manifest_name"
+    cp "$bundle_dir/$signature_name" "$signature" 2> /dev/null || failed "there is no signature beside $2: $signature_name"
+    verify_signature "$manifest" "$signature" || failed "the manifest beside $2 is not signed by WaveOS's release key"
+    hashes=$(manifest_hashes "$manifest" "$version" 2>> "$log") || failed "the manifest beside $2 is not for $version"
+    bundle_sha=$(printf '%s\n' "$hashes" | sed -n 1p)
+    source_sha=$(printf '%s\n' "$hashes" | sed -n 2p)
+    [ -n "$bundle_sha" ] && [ -n "$source_sha" ] || failed "the manifest beside $2 gives no checksums"
+    [ "$(basename "$bundle_file")" = "$bundle_name" ] || failed "$2 is not named $bundle_name, as its manifest says"
+    [ "$(sha256 "$bundle_file")" = "$bundle_sha" ] || failed "$2 does not match the SHA-256 its signed manifest gives"
+    note "unpacking $bundle_file"
+    rm -rf "$place"
+    zstd -q -d -c "$bundle_file" | tar -C "$bundles" --no-same-owner -xf - || failed "$bundle_file could not be unpacked"
+    [ -d "$place" ] || failed "$bundle_file does not hold $version"
+    rm -f "$place/complete"
+    how=built
+else
+    fetch application/vnd.github+json "$API/releases/tags/$tag" "$work/release.json" || failed "the release could not be found"
+    ids=$(python3 - "$work/release.json" "$manifest_name" "$signature_name" "$bundle_name" "$source_name" << 'PY'
+import json, sys
+release = json.load(open(sys.argv[1], encoding="utf-8"))
+assets = {asset.get("name"): asset.get("id") for asset in release.get("assets", []) if isinstance(asset, dict)}
+for name in sys.argv[2:]:
+    asset_id = assets.get(name)
+    print("" if asset_id is None else asset_id)
+PY
+) || failed "the release could not be read"
+    manifest_id=$(printf '%s\n' "$ids" | sed -n 1p)
+    signature_id=$(printf '%s\n' "$ids" | sed -n 2p)
+    bundle_id=$(printf '%s\n' "$ids" | sed -n 3p)
+    source_id=$(printf '%s\n' "$ids" | sed -n 4p)
+    [ -n "$manifest_id" ] || failed "the release has no signed manifest"
+    [ -n "$signature_id" ] || failed "the release has no signature for its manifest"
+    fetch application/octet-stream "$API/releases/assets/$manifest_id" "$manifest" || failed "the release's manifest could not be downloaded"
+    fetch application/octet-stream "$API/releases/assets/$signature_id" "$signature" || failed "the release's signature could not be downloaded"
+    verify_signature "$manifest" "$signature" || failed "the release's manifest is not signed by WaveOS's release key"
+    hashes=$(manifest_hashes "$manifest" "$version" 2>> "$log") || failed "the release's manifest is not for $version"
+    bundle_sha=$(printf '%s\n' "$hashes" | sed -n 1p)
+    source_sha=$(printf '%s\n' "$hashes" | sed -n 2p)
+    [ -n "$bundle_sha" ] && [ -n "$source_sha" ] || failed "the release's manifest gives no checksums"
+    # Only forward: a normal update is for a release newer than the one installed now.
+    is_newer "$version" || failed "$version is not newer than the installed release"
+    [ -n "$bundle_id" ] || failed "the release has no $bundle_name, as its manifest lists"
+    [ -n "$source_id" ] || failed "the release has no $source_name, as its manifest lists"
+    note "fetching the ready-built release"
+    fetch application/octet-stream "$API/releases/assets/$bundle_id" "$work/$bundle_name" || failed "the ready-built release could not be downloaded"
+    [ "$(sha256 "$work/$bundle_name")" = "$bundle_sha" ] || failed "the ready-built release does not match its signed manifest"
+    folder=$(bundle_folder "$work/$bundle_name") || failed "the ready-built release could not be read"
+    [ "$folder" = "$version" ] || failed "the ready-built release holds $folder, not $version"
+    rm -rf "$place"
+    if zstd -q -d -c "$work/$bundle_name" | tar -C "$bundles" --no-same-owner -xf -; then
+        rm -f "$place/complete"
+        how=built
+    else
+        failed "the ready-built release could not be unpacked"
+    fi
+    rm -f "$work/$bundle_name"
+fi
+
+# Ready-built only for the Ubuntu packages it was built against: those that are older here
+# are brought up to them, and if any still differ it is compiled here instead.
+if [ "$how" = built ]; then
+    # The packages of Ubuntu's that the bundle brings itself, patched.
+    brings=" $(for deb in "$place"/build/*/*.deb; do [ ! -f "$deb" ] || dpkg-deb -f "$deb" Package; done | tr '\n' ' ')"
+    differing() {
+        while read -r package wanted; do
+            have=$(dpkg-query -W -f='${Version}' "$package" 2> /dev/null || true)
+            # One that is WaveOS's own here is held, so apt never brings it up to date: from an
+            # older version, the bundle's takes its place. Never from a newer one.
+            case "$have" in
+                *+waveos*)
+                    case "$brings" in
+                        *" $package "*) ! dpkg --compare-versions "${have%+waveos*}" lt "$wanted" || continue ;;
+                    esac ;;
+            esac
+            [ "${have%+waveos*}" = "$wanted" ] || echo "$package $wanted"
+        done < "$place/build/compat"
+    }
+    # Those older here, each to the version wanted, and with it whatever else is installed of the
+    # same source at the same version (a library's developer package, say): they ask for each
+    # other at exactly their own.
+    to_bring_up() {
+        differing | while read -r package wanted; do
+            have=$(dpkg-query -W -f='${Version}' "$package" 2> /dev/null || true)
+            case "$have" in *+waveos*) continue ;; esac
+            dpkg --compare-versions "$have" lt "$wanted" || continue
+            echo "$package=$wanted"
+            [ -n "$have" ] || continue
+            source=$(dpkg-query -W -f='${source:Package}' "$package")
+            dpkg-query -W -f='${db:Status-Status} ${source:Package} ${Version} ${Package}\n' |
+                while read -r status from at other; do
+                    [ "$status $from $at" != "installed $source $have" ] || echo "$other=$wanted"
+                done
+        done | sort -u
+    }
+    if [ -n "$(differing)" ]; then
+        say "running Bringing Ubuntu's packages up to date"
+        note "packages at other versions than the release was built against: $(differing | tr '\n' ' ')"
+        apt-get update -qq -o DPkg::Lock::Timeout=900 >> "$log" 2>&1 || true
+        # Only what is older here, and only to the version wanted, held packages as well.
+        # shellcheck disable=SC2046
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -o DPkg::Lock::Timeout=900 --no-remove --allow-change-held-packages \
+            $(to_bring_up) >> "$log" 2>&1 || true
+    fi
+    if [ -n "$(differing)" ]; then
+        # From a file there is no source to compile instead.
+        if [ -n "$bundle_file" ]; then
+            wrong=$(differing | head -n 5 | tr '\n' ' ')
+            rm -rf "$place"
+            failed "this bundle was made for other versions of Ubuntu's packages: $wrong"
+        fi
+        note "still at other versions, so it is compiled here: $(differing | tr '\n' ' ')"
+        rm -rf "$place"
+        how=compile
+    fi
+fi
+
+if [ "$how" = compile ]; then
+    note "fetching the release's source"
+    fetch application/octet-stream "$API/releases/assets/$source_id" "$work/$source_name" || failed "the release's source could not be downloaded"
+    [ "$(sha256 "$work/$source_name")" = "$source_sha" ] || failed "the release's source does not match its signed manifest"
+    folder=$(source_folder "$work/$source_name") || failed "the release's source could not be read"
+    [ "$folder" = "waveos-$version" ] || failed "the release's source holds $folder, not waveos-$version"
+    rm -rf "$place"
+    mkdir -p "$place/source" "$place/build"
+    tar -xzf "$work/$source_name" -C "$place/source" --no-same-owner --strip-components=1 || failed "the release could not be unpacked"
+    rm -f "$work/$source_name"
+    # The patched packages built for the release installed now, kept while nothing they
+    # are made from has changed; building them again takes most of an hour. Only from where
+    # nobody but root could have changed them, and not from a release found changed.
+    from=$(readlink -f "$current" 2> /dev/null || echo /nonexistent)
+    [ -f "$from/complete" ] || from=/nonexistent
+    for kept in "$from"/build/* /root/waveos-build/*; do
+        [ -f "$kept/built-from" ] && [ ! -e "$place/build/$(basename "$kept")" ] && $own_releases --check "$kept" >> "$log" 2>&1 && cp -a "$kept" "$place/build/"
+    done
+fi
+
+if install_release "$place" "$how" && whole "$place"; then
+    [ "$how" = built ] || find "$place/build" -name '*.o' -delete
+    touch "$place/complete"
+    # The release that was installed is now the one before.
+    if [ -L "$current" ] && [ "$(readlink -f "$current")" != "$place" ]; then
+        ln -sfn "$(readlink -f "$current")" "$before"
+    fi
+    ln -sfn "$place" "$current"
+    tidy
+    counted "$(sed -n 's/^STAGES="\(.*\)"$/\1/p' "$place/source/install.sh" | wc -w)" "$(sed -n 's/^STAGES="\(.*\)"$/\1/p' "$place/source/install.sh" | wc -w)" "$started"
+    rm -rf "$work"
+    /usr/libexec/waveos-update-check || true
+    say "done"
+    if $restart_after; then
+        systemctl reboot
+    fi
+    exit 0
+fi
+
+# It did not install, or not whole: the release before goes back.
+note "installing $version did not go through"
+cp "$log" "$log.failed"
+if [ -L "$current" ] && [ "$(readlink -f "$current")" != "$place" ]; then
+    ln -sfn "$(readlink -f "$current")" "$before"
+fi
+rm -rf "$place"
+if put_back; then
+    tidy
+    rm -rf "$work"
+    /usr/libexec/waveos-update-check || true
+    failed "installing $version stopped, so $(basename "$(readlink -f "$current")") was put back${lacking:+, and $lacking (see $log)}; see $log.failed"
+fi
+failed "installing stopped; see $log"

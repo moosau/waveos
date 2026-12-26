@@ -1,0 +1,463 @@
+/* Firefox as Browser: the window's top as WaveOS's Browser draws it, measured from 2x
+   captures of the layout (checked against the window buttons, which are 23 apart). A
+   toolbar 52 high, the page's own white (on the
+   Start Page its grey), with everything on it in capsules of glass 36 high, 8 from the top:
+   the sidebar button 96 in from the window's edge, sharing one 67 wide with the small arrow;
+   Back and Forward sharing one 73 wide with a line between them, 8 after it; the address
+   field 511 wide in the very middle of the window, the page's sign at its start, the address
+   centred in it and Reload at its end; and Share, New Tab and the tab overview sharing one
+   109 wide that ends 10 from the window's edge. The tabs are under it only while there is
+   more than one. Imported by userChrome.css; the toolbar's order is toolbar.json's.
+
+   Every one of them is a button of Firefox's own, moved and drawn anew here and doing what
+   Firefox has it do: the arrow is its Library button, Share the Share button of its address
+   field (user.js turns it on), and the page's sign its menu button. Where a later Firefox
+   has one of them no more, the rules for it apply to nothing and the rest stay whole. */
+
+:root {
+    --waveos-bar: 52px;
+    --waveos-capsule: 36px;
+    /* The address field: 511, less in a window too narrow for that beside the buttons; in the
+       window's middle, until the buttons before it (they end at 244) would be under it. */
+    --waveos-field: min(511px, max(100vw - 520px, min(200px, 100vw - 380px)));
+    --waveos-field-start: max(50vw - var(--waveos-field) / 2, 252px);
+    /* Where a button's shadow stops at the next one's in its capsule. */
+    --waveos-cut-end: inset(-16px 0 -16px -16px);
+    --waveos-cut-start: inset(-16px -16px -16px 0);
+    --chrome-content-separator-color: transparent !important;
+    --tabs-navbar-separator-color: transparent !important;
+    --waveos-window: light-dark(#ffffff, #1e1e1e);
+    --waveos-glass: light-dark(#ffffff, #323234);
+    --waveos-glass-edge: light-dark(rgba(0, 0, 0, 0.035), rgba(255, 255, 255, 0.11));
+    --waveos-glass-shadow: light-dark(rgba(0, 0, 0, 0.09), rgba(0, 0, 0, 0.30));
+    --waveos-lift: 0 0 0 0.5px var(--waveos-glass-edge), 0 2px 12px var(--waveos-glass-shadow);
+    --waveos-symbol: light-dark(rgba(0, 0, 0, 0.80), rgba(255, 255, 255, 0.88));
+    --waveos-faint: light-dark(rgba(0, 0, 0, 0.26), rgba(255, 255, 255, 0.26));
+    --waveos-line: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.12));
+    --waveos-tabs: light-dark(#ececee, #2a2a2b);
+    --toolbar-bgcolor: var(--waveos-window) !important;
+    --toolbar-field-background-color: var(--waveos-glass) !important;
+    --toolbar-field-focus-background-color: var(--waveos-glass) !important;
+    --urlbar-min-height: var(--waveos-capsule) !important;
+    --urlbar-container-height: var(--waveos-bar) !important;
+    --tab-min-height: 28px !important;
+    --tab-border-radius: 14px !important;
+    --toolbarbutton-border-radius: 18px !important;
+}
+/* The same from right to left, a cut having no start and end of its own. */
+:root:dir(rtl) {
+    --waveos-cut-end: inset(-16px -16px -16px 0);
+    --waveos-cut-start: inset(-16px 0 -16px -16px);
+}
+/* On the Start Page the toolbar is the page's grey, and its glass a little grey too. */
+:root:has(#urlbar-input:placeholder-shown) {
+    --waveos-window: light-dark(#e2e4e5, #1e1e1e);
+    --waveos-glass: light-dark(#f7f9fa, #323234);
+    --waveos-tabs: light-dark(#d8dadb, #2a2a2b);
+}
+
+/* ---- the toolbar on top, the tabs under it ---------------------------------------- */
+
+#navigator-toolbox {
+    display: flex !important;
+    flex-direction: column !important;
+    background: var(--waveos-window) !important;
+    border: none !important;
+}
+#navigator-toolbox-background { background: var(--waveos-window) !important; border: none !important; box-shadow: none !important; }
+#browser, #tabbrowser-tabbox, #tabbrowser-tabpanels, .browserStack > browser { border: none !important; outline: none !important; box-shadow: none !important; }
+#toolbar-menubar { order: 0 !important; }
+#nav-bar { order: 1 !important; }
+#TabsToolbar { order: 2 !important; }
+/* Firefox's messages come under the toolbar, not over the window buttons. */
+#notifications-toolbar { order: 4 !important; }
+#PersonalToolbar { order: 3 !important; background: var(--waveos-window) !important; }
+
+#nav-bar {
+    height: var(--waveos-bar) !important;
+    min-height: var(--waveos-bar) !important;
+    padding-block: 0 !important;
+    /* The window buttons' room at the start. */
+    padding-inline: 96px 10px !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    -moz-window-dragging: drag;
+}
+#nav-bar-customization-target {
+    height: var(--waveos-bar);
+    align-items: center !important;
+    gap: 0 !important;
+}
+/* All the room there is goes before the buttons at the end; the field is out of the row, in
+   the middle of the window. */
+#nav-bar { position: relative; }
+#nav-bar toolbarspring {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    max-width: none !important;
+}
+
+/* The window buttons stay at the window's top left, over the toolbar: the first's middle 26
+   in and 26 down (userChrome.css has their size and the gaps between them). */
+#TabsToolbar .titlebar-buttonbox-container {
+    position: fixed !important;
+    top: 0 !important;
+    inset-inline-start: 0 !important;
+    height: var(--waveos-bar) !important;
+    margin: 0 !important;
+    z-index: 3 !important;
+}
+#TabsToolbar .titlebar-buttonbox { padding-inline-start: 19px !important; }
+:root[inFullscreen] #TabsToolbar .titlebar-buttonbox-container { display: none !important; }
+:root[inFullscreen] #nav-bar { padding-inline-start: 10px !important; }
+#TabsToolbar .titlebar-spacer { display: none !important; }
+
+/* Firefox's own that Browser has no place for: its account, View and AI buttons. The
+   shield, the search-engine picker and the page's extra signs are out of the field until the
+   pointer is on it or it is typed in. */
+#fxa-toolbar-menu-button,
+#firefox-view-button,
+#ai-window-toggle,
+#smartwindow-group-tabs-button { display: none !important; }
+
+/* ---- the capsules ------------------------------------------------------------------ */
+
+#nav-bar toolbarbutton {
+    height: var(--waveos-capsule) !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    -moz-window-dragging: no-drag;
+}
+#nav-bar toolbarbutton > .toolbarbutton-icon,
+#nav-bar toolbarbutton > .toolbarbutton-badge-stack {
+    box-sizing: border-box !important;
+    height: var(--waveos-capsule) !important;
+    width: 44px !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 10px 14px !important;
+    border-radius: 18px !important;
+    background: var(--waveos-glass) !important;
+    box-shadow: var(--waveos-lift) !important;
+    fill: var(--waveos-symbol) !important;
+    fill-opacity: 1 !important;
+    opacity: 1 !important;
+}
+#nav-bar toolbarbutton > .toolbarbutton-badge-stack > .toolbarbutton-icon {
+    width: 16px !important;
+    height: 16px !important;
+    padding: 0 !important;
+    fill: var(--waveos-symbol) !important;
+}
+#nav-bar toolbarbutton:not([disabled]):hover:active > .toolbarbutton-icon,
+#nav-bar toolbarbutton:not([disabled]):hover:active > .toolbarbutton-badge-stack,
+#nav-bar toolbarbutton[open] > .toolbarbutton-icon {
+    background: color-mix(in srgb, var(--waveos-glass), light-dark(#000, #fff) 10%) !important;
+}
+#nav-bar toolbarbutton[disabled] { opacity: 1 !important; }
+#nav-bar toolbarbutton[disabled] > .toolbarbutton-icon { fill: var(--waveos-faint) !important; }
+
+#nav-bar #sidebar-button { margin-inline-end: 8px !important; }
+
+/* Several to a capsule: they meet, each clipped where the next begins so that none casts its
+   shadow on another, with a line between Back and Forward. */
+#nav-bar #back-button > .toolbarbutton-icon,
+#nav-bar #new-tab-button > .toolbarbutton-icon {
+    width: 36.5px !important;
+    padding-inline: 11px 9.5px !important;
+    border-start-end-radius: 0 !important;
+    border-end-end-radius: 0 !important;
+    clip-path: var(--waveos-cut-end);
+}
+#nav-bar #forward-button > .toolbarbutton-icon,
+#nav-bar #alltabs-button > .toolbarbutton-icon,
+#nav-bar #alltabs-button > .toolbarbutton-badge-stack {
+    width: 36.5px !important;
+    padding-inline: 9.5px 11px !important;
+    border-start-start-radius: 0 !important;
+    border-end-start-radius: 0 !important;
+    clip-path: var(--waveos-cut-start);
+}
+/* The sidebar button and the small arrow: 67 wide, the one's symbol 19 wide and 10 in, the
+   other's 9 wide and 44 in, with no line between. The arrow is Firefox's Library button: its
+   menu has the bookmarks, the history with the tabs and windows closed last, and the
+   downloads. */
+#nav-bar #sidebar-button:has(+ #library-button) { margin-inline-end: 0 !important; }
+#nav-bar #sidebar-button > .toolbarbutton-icon,
+#nav-bar #sidebar-button > .toolbarbutton-badge-stack { padding-inline: 12px !important; }
+#nav-bar #sidebar-button:has(+ #library-button) > .toolbarbutton-icon,
+#nav-bar #sidebar-button:has(+ #library-button) > .toolbarbutton-badge-stack {
+    width: 36px !important;
+    padding-inline: 10px 6px !important;
+    border-start-end-radius: 0 !important;
+    border-end-end-radius: 0 !important;
+    clip-path: var(--waveos-cut-end);
+}
+#nav-bar #sidebar-button > .toolbarbutton-badge-stack > .toolbarbutton-icon { width: 20px !important; }
+#nav-bar #sidebar-button + #library-button { margin-inline-end: 8px !important; }
+#nav-bar #sidebar-button + #library-button > .toolbarbutton-icon {
+    width: 31px !important;
+    padding-inline: 5px 10px !important;
+    border-start-start-radius: 0 !important;
+    border-end-start-radius: 0 !important;
+    clip-path: var(--waveos-cut-start);
+}
+/* What is new in the sidebar is told by no dot here. */
+#nav-bar #sidebar-button .toolbarbutton-badge { display: none !important; }
+
+/* Share, New Tab and the tab overview: 109 wide, their symbols' middles 18, 53 and 90 in.
+   Share is a button in Firefox's address field, the one of its two that has Send Email as
+   well as Copy Link. It is laid beside New Tab, which leaves it the room and gives it its
+   place, so it stays in the capsule whatever else the account has in the toolbar. In a
+   toolbar arranged otherwise it stays in the field, where Firefox has it. */
+:root:has(#nav-bar #new-tab-button + #alltabs-button):has(#share-button:not([hidden])) {
+    & #nav-bar #new-tab-button { anchor-name: --waveos-new-tab; margin-inline-start: 36px !important; }
+    & #nav-bar #new-tab-button > .toolbarbutton-icon {
+        width: 35px !important;
+        padding-inline: 9.5px !important;
+        border-radius: 0 !important;
+        clip-path: inset(-16px 0);
+    }
+    & #nav-bar #alltabs-button > .toolbarbutton-icon,
+    & #nav-bar #alltabs-button > .toolbarbutton-badge-stack {
+        width: 38px !important;
+        padding: 9px 10px !important;
+    }
+    & #nav-bar #alltabs-button > .toolbarbutton-badge-stack > .toolbarbutton-icon { width: 18px !important; height: 18px !important; padding: 0 !important; }
+    /* Nothing around it may hold it in the field: not the field's own layout, not the
+       buttons' box, which goes while an address is typed. */
+    & #urlbar { contain: none !important; }
+    & #page-action-buttons { display: flex !important; opacity: 1 !important; }
+    & #urlbar[usertyping] #page-action-buttons > :not(#share-button) { display: none !important; }
+    & #share-button {
+        display: flex !important;
+        position: fixed !important;
+        inset-inline: auto anchor(--waveos-new-tab start) !important;
+        inset-block: anchor(--waveos-new-tab top) auto !important;
+        box-sizing: border-box !important;
+        width: 36px !important;
+        height: var(--waveos-capsule) !important;
+        margin: 0 !important;
+        padding: 8px 8px 8px 8px !important;
+        border-radius: 0 !important;
+        border-start-start-radius: 18px !important;
+        border-end-start-radius: 18px !important;
+        clip-path: var(--waveos-cut-end);
+        background: var(--waveos-glass) !important;
+        box-shadow: var(--waveos-lift) !important;
+        -moz-window-dragging: no-drag;
+    }
+    & #share-button:is([aria-expanded="true"], :hover:active) { background: color-mix(in srgb, var(--waveos-glass), light-dark(#000, #fff) 10%) !important; }
+    & #share-button > .urlbar-icon {
+        list-style-image: url("waveos-browser/share.svg") !important;
+        width: 20px !important;
+        height: 20px !important;
+        padding: 0 !important;
+        background: none !important;
+        -moz-context-properties: fill !important;
+        fill: var(--waveos-symbol) !important;
+        fill-opacity: 1 !important;
+    }
+    /* The Start Page is nothing to share. */
+    &:has(#urlbar-input:placeholder-shown) #share-button { pointer-events: none; }
+    &:has(#urlbar-input:placeholder-shown) #share-button > .urlbar-icon { fill: var(--waveos-faint) !important; }
+}
+/* In its menu, sending to a phone or another computer only when there is one: without, it is
+   an offer of a Mozilla account. */
+#share-panel-send-to-device:not(.subviewbutton-nav) { display: none !important; }
+
+#forward-button { position: relative; }
+#forward-button::before {
+    content: "";
+    position: absolute;
+    inset-block: 9px;
+    inset-inline-start: 0;
+    width: 1px;
+    background: var(--waveos-line);
+    z-index: 1;
+}
+#back-button { list-style-image: url("waveos-browser/back.svg") !important; }
+#forward-button { list-style-image: url("waveos-browser/forward.svg") !important; }
+/* From right to left Firefox turns these two over whole, their capsule's corners with them:
+   they are given each other's chevron instead. */
+#back-button:dir(rtl) { list-style-image: url("waveos-browser/forward.svg") !important; }
+#forward-button:dir(rtl) { list-style-image: url("waveos-browser/back.svg") !important; }
+#nav-bar :is(#back-button, #forward-button):dir(rtl) > .toolbarbutton-icon { scale: none !important; }
+#sidebar-button { list-style-image: url("waveos-browser/sidebar.svg") !important; }
+#nav-bar #sidebar-button + #library-button { list-style-image: url("waveos-browser/arrow.svg") !important; }
+#nav-bar #new-tab-button { list-style-image: url("waveos-browser/plus.svg") !important; }
+#alltabs-button { list-style-image: url("waveos-browser/tab-overview.svg") !important; }
+#nav-bar :is(#back-button, #forward-button, #sidebar-button, #library-button, #new-tab-button, #alltabs-button) .toolbarbutton-icon { -moz-context-properties: fill, stroke !important; stroke: none !important; }
+#nav-bar :is(#downloads-button, #unified-extensions-button) { margin-inline-end: 8px !important; }
+
+/* ---- the address field ------------------------------------------------------------- */
+
+#urlbar-container {
+    position: absolute !important;
+    inset-inline-start: var(--waveos-field-start) !important;
+    top: 8px !important;
+    width: var(--waveos-field) !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: var(--waveos-capsule) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+#urlbar { --urlbar-height: var(--waveos-capsule) !important; }
+#urlbar:not([breakout-extend]) { height: var(--waveos-capsule) !important; }
+#urlbar:not([breakout-extend]) > .urlbar-background,
+#urlbar:not([breakout-extend]) > #urlbar-background {
+    border-radius: 18px !important;
+    border: none !important;
+    background: var(--waveos-glass) !important;
+    box-shadow: var(--waveos-lift) !important;
+    outline: none !important;
+}
+#urlbar[focused]:not([breakout-extend]) > :is(.urlbar-background, #urlbar-background) {
+    /* The accent's ring, as Browser's field has while it is typed in. */
+    box-shadow: 0 0 0 3px light-dark(rgba(0, 103, 244, 0.5), rgba(26, 136, 255, 0.55)) !important;
+}
+#urlbar[breakout-extend] > :is(.urlbar-background, #urlbar-background) {
+    border-radius: 18px !important;
+    border: none !important;
+    background: light-dark(#fbfbfc, #2c2c2e) !important;
+    box-shadow: 0 0 0 0.5px var(--waveos-line), 0 12px 40px rgba(0, 0, 0, 0.25) !important;
+}
+#urlbar .urlbar-input-container {
+    height: var(--waveos-capsule) !important;
+    padding: 0 10px !important;
+    border: none !important;
+}
+#urlbar-input, #urlbar-scheme { font-size: 13px !important; }
+/* The address in the middle until it is typed in. */
+#urlbar:not([focused]) #urlbar-input { text-align: center !important; }
+#urlbar-input::placeholder { color: light-dark(rgba(0, 0, 0, 0.50), rgba(255, 255, 255, 0.5)) !important; opacity: 1 !important; }
+#urlbar .searchmode-switcher,
+#urlbar .searchmode-switcher-chicklet { background: none !important; }
+#urlbar .searchmode-switcher-dropmarker { display: none !important; }
+/* The signs at either end show while the pointer is on the field; what they take is kept, so
+   the address does not move. */
+#urlbar:is(:not([focused], :hover), :has(#share-button:hover):not([focused])) :is(#identity-box, #trust-icon-container:not(.insecure), #tracking-protection-icon-container, #page-action-buttons > :not(#share-button), .searchmode-switcher) { opacity: 0 !important; }
+#urlbar :is(#identity-box, #trust-icon-container, #page-action-buttons > *) { transition: opacity 120ms; }
+#star-button-box { display: none !important; }
+/* In a narrow window the field has no room to keep for them: they took all of it, and the
+   address was not to be seen. The warning of a page that is not secure stays. */
+@media (max-width: 760px) {
+    #urlbar:not([focused]) :is(#identity-box, #trust-icon-container:not(.insecure), #tracking-protection-icon-container, #page-action-buttons > :not(#share-button), .searchmode-switcher) { display: none !important; }
+    #urlbar:not([focused]) .urlbar-input-container { padding-inline-end: 4px !important; }
+}
+
+/* Reload sits inside the field's end. */
+#stop-reload-button {
+    position: absolute !important;
+    inset-inline-start: calc(var(--waveos-field-start) + var(--waveos-field) - 36px) !important;
+    top: 8px !important;
+    margin: 0 !important;
+    z-index: 4;
+}
+#nav-bar #stop-reload-button toolbarbutton > .toolbarbutton-icon {
+    width: 32px !important;
+    padding: 11px 9px !important;
+    background: none !important;
+    box-shadow: none !important;
+    fill: light-dark(rgba(0, 0, 0, 0.5), rgba(255, 255, 255, 0.55)) !important;
+}
+#urlbar-container:has(#urlbar[focused]) + #stop-reload-button { visibility: hidden !important; }
+#page-action-buttons { margin-inline-end: 24px !important; }
+
+/* The page's sign at the field's start while a page is shown, 11.5 wide and 9.5 in, in
+   Reload's grey: it is Firefox's menu button, and its menu here is about the page alone. The
+   shield for the site itself, its connection and permissions, comes after it with the
+   pointer on the field, as Reader does at the other end where a page can be read so. */
+#PanelUI-button {
+    position: absolute !important;
+    inset-inline-start: var(--waveos-field-start) !important;
+    top: 8px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    z-index: 4;
+}
+#nav-bar #PanelUI-menu-button { list-style-image: url("waveos-browser/page.svg") !important; }
+#nav-bar #PanelUI-menu-button > :is(.toolbarbutton-icon, .toolbarbutton-badge-stack) {
+    width: 30px !important;
+    padding: 10px 7px !important;
+    background: none !important;
+    box-shadow: none !important;
+}
+#nav-bar #PanelUI-menu-button .toolbarbutton-icon {
+    -moz-context-properties: fill !important;
+    fill: light-dark(rgba(0, 0, 0, 0.5), rgba(255, 255, 255, 0.55)) !important;
+}
+#PanelUI-menu-button .toolbarbutton-badge { display: none !important; }
+:root:is(:has(#urlbar-input:placeholder-shown), :has(#urlbar[focused])) #PanelUI-button { visibility: hidden !important; }
+:root:not(:has(#urlbar-input:placeholder-shown), :has(#urlbar[focused])) #urlbar .urlbar-input-container { padding-inline-start: 30px !important; }
+/* Of Firefox's menu, what is about the page: Print, Save, Translate, Find and the zoom. All
+   the rest is in the menu bar. */
+#appMenu-mainView > .panel-subview-body > :not(#appMenu-print-button2, #appMenu-save-file-button2, #appMenu-translate-button, #appMenu-find-button2, #appMenu-zoom-controls),
+#appMenu-fullscreen-button2 { display: none !important; }
+/* It opens under the sign and to its end, as WaveOS does: Firefox lays it from its button
+   to the window's start, for a button at the other end. So its width is set, and it is moved
+   by that. */
+#appMenu-mainView { width: 290px !important; min-width: 0 !important; max-width: none !important; }
+#appMenu-popup { margin-inline-end: -272px !important; }
+
+/* ---- the tabs, when there is more than one ------------------------------------------ */
+
+#TabsToolbar {
+    background: var(--waveos-tabs) !important;
+    min-height: 28px !important;
+    margin: 0 8px 6px !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 14px !important;
+}
+#TabsToolbar:not(:has(.tabbrowser-tab:not([hidden]) ~ .tabbrowser-tab:not([hidden]))) {
+    min-height: 0 !important;
+    max-height: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    overflow: clip !important;
+}
+#TabsToolbar #new-tab-button,
+#TabsToolbar #tabs-newtab-button,
+#TabsToolbar #alltabs-button,
+#TabsToolbar #firefox-view-button { display: none !important; }
+
+#tabbrowser-tabs .tabbrowser-tab:not([pinned]) {
+    max-width: none !important;
+    flex: 1 1 0 !important;
+}
+.tabbrowser-tab { padding-inline: 0 !important; }
+.tab-background {
+    margin-block: 0 !important;
+    border-radius: 14px !important;
+    box-shadow: none !important;
+    outline: none !important;
+    background: transparent !important;
+}
+.tabbrowser-tab:hover:not([selected]) .tab-background { background: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.06)) !important; }
+.tabbrowser-tab[selected] .tab-background {
+    background: light-dark(#ffffff, rgba(255, 255, 255, 0.13)) !important;
+    box-shadow: 0 0 0 0.5px var(--waveos-glass-edge), 0 1px 3px var(--waveos-glass-shadow) !important;
+}
+/* Firefox's own mark, on the Start Page's tab. */
+.tab-icon-image[src^="chrome://branding"] { display: none !important; }
+/* The title, and the site's picture before it, in the tab's middle. */
+#tabbrowser-tabs .tab-content { padding-inline: 10px !important; }
+#tabbrowser-tabs .tab-content::before,
+#tabbrowser-tabs .tab-content::after { content: ""; flex: 1 1 0; }
+#tabbrowser-tabs .tab-label-container { flex: 0 1 auto !important; min-width: 0 !important; width: auto !important; }
+#tabbrowser-tabs .tabbrowser-tab { min-height: 28px !important; height: 28px !important; }
+#tabbrowser-tabs .tab-stack { height: 28px !important; min-height: 0 !important; }
+#tabbrowser-tabs { min-height: 28px !important; }
+.tabbrowser-tab:not([selected]) .tab-label { opacity: 0.7; }
+.tab-label { font-size: 12px !important; }
+/* The close button at the tab's start, while the pointer is over the tab. */
+#tabbrowser-tabs .tab-close-button { position: absolute !important; inset-inline-start: 6px !important; margin: 0 !important; visibility: hidden !important; }
+#tabbrowser-tabs .tabbrowser-tab:hover .tab-close-button { visibility: visible !important; }
+#tabbrowser-tabs { border-inline-start: none !important; }
+.tab-secondary-label { display: none !important; }

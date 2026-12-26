@@ -1,0 +1,23 @@
+#!/bin/sh
+# Builds the second screen's KWin plugin again when KWin is not the one it was built
+# for. Run by apt after it installs packages (/etc/apt/apt.conf.d/80waveos-screens-seat):
+# the plugin refuses any other KWin, and the separate screen's pen would lose its
+# pressure until it is built anew.
+set -eu
+source=/usr/share/waveos/screens/seat
+stamp=/var/lib/waveos/screens-seat-kwin
+kwin=$(dpkg-query -W -f '${Version}' kwin-wayland 2>/dev/null || true)
+[ -n "$kwin" ] || exit 0
+[ "$(cat "$stamp" 2>/dev/null || true)" != "$kwin" ] || exit 0
+command -v cmake >/dev/null && [ -d "$source" ] || exit 0
+build=$(mktemp -d)
+trap 'rm -rf "$build"' EXIT
+if cmake -S "$source" -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr >/dev/null 2>&1 \
+    && cmake --build "$build" -j"$(nproc)" >/dev/null 2>&1 \
+    && cmake --install "$build" >/dev/null 2>&1; then
+    mkdir -p "${stamp%/*}"
+    printf '%s\n' "$kwin" > "$stamp"
+    echo "waveos: rebuilt the second screen's KWin plugin for KWin $kwin"
+else
+    echo "waveos: could not rebuild the second screen's KWin plugin for KWin $kwin" >&2
+fi

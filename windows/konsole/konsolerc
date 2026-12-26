@@ -1,0 +1,21 @@
+# Installed as /etc/xdg/konsolerc. A new terminal opens with the WaveOS profile, the look of
+# Terminal's default one. Konsole 26.08 and later switch between the light
+# and dark one with the system; earlier ones keep the light one.
+[Desktop Entry]
+DefaultProfile=WaveOSLight.profile
+
+# Terminal's tabs (waveos-tabs.qss): under the title bar only while there is more than one,
+# sharing the bar's width, and + at its end for a new one.
+[TabBar]
+TabBarVisibility=ShowTabBarWhenNeeded
+TabBarPosition=Top
+ExpandTabWidth=true
+NewTabButton=true
+ShowQuickButtons=false
+TabBarUseUserStyleSheet=true
+TabBarUserStyleSheetFile=file:///usr/share/konsole/waveos-tabs.qss
+
+[LightDarkTheme]
+SyncProfileWithSystemTheme=true
+LightThemeProfile=WaveOS Light
+DarkThemeProfile=WaveOS Dark

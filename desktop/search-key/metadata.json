@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Description": "Opens Search when its key is pressed",
+        "Icon": "preferences-system-windows",
+        "Id": "waveos-search-key",
+        "License": "GPL-2.0+",
+        "Name": "Search Key"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

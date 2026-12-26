@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Store
+GenericName=Software Center
+Comment=Find, install and update apps
+Exec=waveos-store %U
+Icon=org.waveos.Store
+Categories=Qt;System;PackageManager;
+Keywords=software;apps;install;update;store;snap;package;store;
+MimeType=x-scheme-handler/appstream;x-scheme-handler/snap;
+StartupWMClass=org.waveos.Store
+StartupNotify=true

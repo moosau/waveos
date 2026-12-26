@@ -1,0 +1,129 @@
+#!/usr/bin/python3
+# Starts the app in a launcher entry on this desktop. The usual launch asks the
+# copy already running on the other screen to open, and that copy never appears here.
+#
+#   waveos-screens-launch <entry.desktop> [argument...]
+#   waveos-screens-launch --overrides <dir>
+#
+# The second form writes, into dir, entries that take the place of the browsers' and
+# start them through the first, so the dock, which opens an app by its own entry, also
+# opens a browser that is this desktop's.
+import glob
+import os
+import re
+import shlex
+import sys
+
+SELF = "/usr/libexec/waveos-screens-launch"
+
+BROWSERS = {
+    "firefox": "firefox",
+    "firefox-esr": "firefox",
+    "librewolf": "firefox",
+    "google-chrome": "chrome",
+    "google-chrome-stable": "chrome",
+    "chromium": "chrome",
+    "chromium-browser": "chrome",
+    "microsoft-edge": "chrome",
+    "microsoft-edge-stable": "chrome",
+}
+
+
+def exec_lines(text):
+    """Each Exec= line, with the group it is in."""
+    group = None
+    for line in text.splitlines():
+        if line.startswith("["):
+            group = line.strip()
+        elif line.startswith("Exec=") and group is not None:
+            yield group, line
+
+
+def split(raw):
+    raw = raw.strip().replace("%%", "\0")
+    raw = re.sub(r"%[fFuUdDnNickvm]", "", raw).replace("\0", "%")
+    return shlex.split(raw)
+
+
+def command_line(path):
+    text = open(path, encoding="utf-8", errors="replace").read()
+    for group, line in exec_lines(text):
+        if group == "[Desktop Entry]":
+            return split(line[5:])
+    return []
+
+
+def browser(program):
+    """firefox or chrome, and the snap it is in, if any."""
+    name = os.path.basename(program)
+    snap = None
+    if program.startswith("/snap/bin/"):
+        snap = name.split(".")[0]
+        name = snap
+    return BROWSERS.get(name), snap
+
+
+def profile(kind, snap):
+    # A snap may not reach hidden folders of the home, ~/.local among them; its own
+    # folder under ~/snap is one it may.
+    if snap:
+        home = os.environ.get("WAVEOS_REAL_HOME") or os.path.expanduser("~")
+        where = os.path.join(home, "snap", snap, "common", "waveos-second-screen")
+    else:
+        data = os.environ.get("XDG_DATA_HOME") or os.path.join(os.environ.get("HOME", ""), ".local", "share")
+        where = os.path.join(data, "waveos", kind)
+    os.makedirs(where, exist_ok=True)
+    return where
+
+
+def overrides(directory):
+    os.makedirs(directory, exist_ok=True)
+    dirs = (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    dirs.append("/var/lib/snapd/desktop")
+    seen = set()
+    for base in dirs:
+        for path in sorted(glob.glob(os.path.join(base, "applications", "*.desktop"))):
+            entry = os.path.basename(path)
+            if entry in seen:
+                continue
+            seen.add(entry)
+            args = command_line(path)
+            if not args or not browser(args[0])[0]:
+                continue
+            text = open(path, encoding="utf-8", errors="replace").read()
+            out = []
+            for line in text.splitlines():
+                if line.startswith("Exec="):
+                    words = split(line[5:])
+                    rest = " ".join(shlex.quote(word) for word in words[1:])
+                    line = "Exec=%s %s %s %%u" % (SELF, shlex.quote(path), rest)
+                    line = line.replace("  ", " ")
+                elif line.startswith(("DBusActivatable=", "TryExec=")):
+                    continue
+                out.append(line)
+            with open(os.path.join(directory, entry), "w", encoding="utf-8") as f:
+                f.write("\n".join(out) + "\n")
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--overrides":
+        overrides(sys.argv[2])
+        return
+    if len(sys.argv) < 2 or not os.path.isfile(sys.argv[1]):
+        sys.exit(1)
+    args = command_line(sys.argv[1])
+    if not args:
+        sys.exit(1)
+    # One of the entries written by --overrides: it names the browser's own.
+    if args[0] == SELF:
+        os.execv(SELF, args + sys.argv[2:])
+    kind, snap = browser(args[0])
+    if kind == "firefox":
+        args[1:1] = ["-no-remote", "-profile", profile(kind, snap)]
+    elif kind == "chrome":
+        args[1:1] = ["--user-data-dir=" + profile(kind, snap)]
+    os.execvp(args[0], args + sys.argv[2:])
+
+
+if __name__ == "__main__":
+    main()

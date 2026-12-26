@@ -1,0 +1,11 @@
+[Unit]
+Description=Notice when an app is installed or removed
+
+[Path]
+# Where launcher entries are; one appears or goes with its app.
+PathChanged=/usr/share/applications
+PathChanged=/var/lib/snapd/desktop/applications
+Unit=waveos-app-icons.service
+
+[Install]
+WantedBy=multi-user.target

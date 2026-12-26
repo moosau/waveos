@@ -1,0 +1,22 @@
+[Icon Theme]
+Name=WaveOS Places
+Comment=The blue folders of WaveOS; the WaveOS icon themes stand on this one
+Hidden=true
+Directories=scalable/places,symbolic/actions
+
+[scalable/places]
+Size=64
+MinSize=8
+MaxSize=512
+Type=Scalable
+Context=Places
+
+# Files's back and forward chevrons, for the buttons that ask for these by name (Files'
+# toolbar, and every GTK app's): 13 tall, a line of 1.9 with round ends, recoloured as
+# symbolic icons are.
+[symbolic/actions]
+Size=16
+MinSize=8
+MaxSize=512
+Type=Scalable
+Context=Actions

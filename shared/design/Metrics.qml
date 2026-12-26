@@ -1,0 +1,70 @@
+// GENERATED FILE: do not edit. Written by shared/design/tokens/build.py from the WaveOS
+// design kit in Figma, decoded into tokens.json and components.json
+// (source: WaveOS design kit (canvas.fig, fig-kiwi)).
+// Change build.py, or the kit, and run it again.
+import QtQuick
+import WaveOS.Design
+
+// The kit's Sizes collection: every measurement that changes with a control's size,
+// for one size. Tokens has one of these for each Design.ControlSize.
+QtObject {
+    property int controlSize: Design.Medium
+
+    readonly property real arrowButtonFontSize: [11, 13, 13, 13, 13][controlSize]
+    readonly property real buttonPaddingHorizontal: [7, 10, 16, 16, 16][controlSize]
+    readonly property real buttonRadius: [5, 6, 8, 1000, 1000][controlSize]
+    readonly property real checkboxesHeightCheckmark: [7.55, 8.93, 8.93, 11.3, 11.3][controlSize]
+    readonly property real checkboxesRadius: [4, 5, 6, 7, 7][controlSize]
+    readonly property real checkboxesWidth: [12, 14, 16, 18, 18][controlSize]
+    readonly property real checkboxesWidthCheckmark: [7.78, 9.31, 9.31, 11.72, 11.72][controlSize]
+    readonly property real comboButtonFontSizeChevron: [9, 10, 11, 12.5, 13][controlSize]
+    readonly property real comboButtonInset: [2, 2, 2, 2, 3][controlSize]
+    readonly property real comboButtonRadiusButton: [3, 4, 6, 6, 7][controlSize]
+    readonly property real comboButtonWidthButton: [16, 20, 24, 24, 30][controlSize]
+    readonly property real cursorHeight: [14, 16, 18, 18, 18][controlSize]
+    readonly property real dialHeightKnob: [4, 5, 6, 6, 7][controlSize]
+    readonly property real dialInsetKnob: [2, 2.5, 3, 3, 3][controlSize]
+    readonly property real disclosureFontSize: [7.5, 8.5, 10, 11, 13][controlSize]
+    readonly property real fieldsFontSizeSearchGlyph: [11, 13, 13, 13, 13][controlSize]
+    readonly property real fieldsInsetLeft: [6, 6, 8, 8, 10][controlSize]
+    readonly property real fieldsInsetRight: [2, 2.5, 4, 6, 8][controlSize]
+    readonly property real fieldsLeadingSearchGlyph: [13, 15, 15, 15, 15][controlSize]
+    readonly property real globalFontSize: [10, 11, 13, 13, 13][controlSize]
+    readonly property real globalHeight: [16, 20, 24, 28, 36][controlSize]
+    readonly property real globalRadius: [5, 6, 8, 8, 10][controlSize]
+    readonly property real menuFontSize: [10, 11, 13, 13, 13][controlSize]
+    readonly property real menuFontSizeSymbol: [11, 11, 13, 13, 13][controlSize]
+    readonly property real menuHeight: [19, 22, 24, 24, 24][controlSize]
+    readonly property real menuInsetBottomHeader: [2, 3, 4, 4, 4][controlSize]
+    readonly property real menuInsetLeftHeader: [12, 16, 18, 18, 18][controlSize]
+    readonly property real menuInsetSeparator: [12, 16, 18, 18, 18][controlSize]
+    readonly property real menuInsetTopHeader: [3, 4, 5, 5, 5][controlSize]
+    readonly property real menuWidthSymbol: [6, 10, 12, 12, 12][controlSize]
+    readonly property real popupFontSizeChevron: [10, 11, 11, 13, 13][controlSize]
+    readonly property real popupInsetLeft: [7, 10, 12, 14, 18][controlSize]
+    readonly property real radioButtonHeightDash: [1.7, 2, 2, 2, 2][controlSize]
+    readonly property real radioButtonSpacing: [3, 3, 3, 5, 7][controlSize]
+    readonly property real radioButtonWidth: [12, 14, 16, 18, 18][controlSize]
+    readonly property real radioButtonWidthDash: [5.5, 6.5, 6.5, 8, 8][controlSize]
+    readonly property real radioButtonWidthDot: [4, 4.8, 4.8, 5, 5][controlSize]
+    readonly property real segmentedControlHeightSeparator: [10, 12, 14, 18, 20][controlSize]
+    readonly property real segmentedControlMargins: [6, 8, 10, 12, 14][controlSize]
+    readonly property real sliderKnobHeight: [12, 14, 16, 20, 20][controlSize]
+    readonly property real sliderKnobHeightTicks: [16, 18, 16, 20, 20][controlSize]
+    readonly property real sliderKnobHeightTicksClicked: [20, 23, 16, 20, 20][controlSize]
+    readonly property real sliderKnobInset: [2, 1, 0, -2, -2][controlSize]
+    readonly property real sliderKnobWidth: [16, 18, 20, 24, 24][controlSize]
+    readonly property real sliderKnobWidthTicks: [8, 10, 20, 24, 24][controlSize]
+    readonly property real sliderKnobWidthTicksClicked: [10, 13, 20, 24, 24][controlSize]
+    readonly property real sliderTrackInsetHorizontal: [1, 1, 1, 0, 0][controlSize]
+    readonly property real sliderTrackInsetVertical: [1, 1, 1, 0, 0][controlSize]
+    readonly property real sliderTrackTickSpacing: [2, 2, 2, 3, 3][controlSize]
+    readonly property real stepperFontSize: [8, 9, 12, 12, 12][controlSize]
+    readonly property real stepperRadius: [4, 5, 7, 7, 9][controlSize]
+    readonly property real stepperWidth: [13, 17, 20, 23, 30][controlSize]
+    readonly property real stepperWidthSeparator: [9, 11, 14, 15, 20][controlSize]
+    readonly property real switchHeightTrack: [16, 20, 24, 28, 36][controlSize]
+    readonly property real switchInsetKnob: [1.5, 2, 2, 2, 3][controlSize]
+    readonly property real switchWidthKnob: [21, 26, 32, 38, 47][controlSize]
+    readonly property real switchWidthTrack: [36, 44, 54, 64, 80][controlSize]
+}

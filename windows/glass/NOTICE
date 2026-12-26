@@ -1,0 +1,20 @@
+WaveOS's glass effect is made of two works, changed for WaveOS.
+
+1. KWin's blur effect (KDE, KWin 6.6.7, src/plugins/blur), GPL-2.0-or-later
+   (GPL-2.0-or-later.txt beside this file). Its files keep their copyright lines. WaveOS
+   renamed it (GlassEffect, waveos_glass) so that it can be loaded in KWin's blur's
+   place, kept it from turning itself on, removed its settings page, and added the glass
+   pass: the region an app asks to have blurred is split into the rounded boxes it was
+   made of, and each is drawn with shaders/glass_core.frag.
+
+2. The optics of liquid_glass_renderer, by Tim Lehmann for whynotmake.it
+   (https://github.com/whynotmake-it/flutter_liquid_glass), Apache License 2.0
+   (https://www.apache.org/licenses/LICENSE-2.0; the licence text is in
+   LICENSE-Apache-2.0.txt beside this file). shaders/glass_core.frag and
+   shaders/glass.frag carry a port of the parts of its
+   lib/assets/shaders/liquid_glass_final_render_core.glsl that bend the backdrop at the
+   bevel (lowResDisplacementMagnitude) and light the rim (applySpecularHighlights), with
+   its fitted constants (GlassRim and LiquidWaveSettings' defaults). Changed for WaveOS:
+   the shape's edge distance and direction are worked out exactly for one rounded box in
+   the shader instead of read from a pre-computed matte; the backdrop is KWin's blur; the
+   border outside the shape, dispersion, adaptive tints and colour models are left out.

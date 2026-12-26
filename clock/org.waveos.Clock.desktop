@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Clock
+GenericName=World Clock, Alarms and Timers
+Comment=See the time around the world, set alarms, and time things with a stopwatch and timers
+Exec=waveos-clock
+Icon=org.waveos.Clock
+Categories=Qt;Utility;Clock;
+Keywords=clock;world clock;time zone;alarm;stopwatch;timer;countdown;
+StartupWMClass=org.waveos.Clock
+StartupNotify=true

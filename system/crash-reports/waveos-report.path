@@ -1,0 +1,10 @@
+[Unit]
+Description=Write WaveOS's report when a program has crashed
+
+[Path]
+# systemd-coredump keeps each crash here.
+PathChanged=/var/lib/systemd/coredump
+Unit=waveos-report.service
+
+[Install]
+WantedBy=paths.target
