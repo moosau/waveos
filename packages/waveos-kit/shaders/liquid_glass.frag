@@ -32,44 +32,108 @@ layout(std140, binding = 0) uniform buf {
 
 layout(binding = 1) uniform sampler2D backdropTex;
 
-// G2-smooth squircle SDF (superellipse-blended rounded box) + analytical outward normal.
-// Negative inside, positive outside.
+// WaveOS's continuous corners (shared/design/src/Squircle.h): each corner a curve, a
+// circular arc of the requested radius and a curve again, reaching (1 + smoothing) times
+// the radius along each side. The smoothing gives way where the sides are too short, so a
+// capsule's ends are true half circles. This is the same construction as
+// windows/glass/shaders/glass_core.frag, so the GPU glass and Qt's SquircleRect agree.
+vec2 squircleCornerCurve(float t, float e, float a, float b, float c, float d)
+{
+    float s = 1.0 - t;
+    return vec2(t * t * t * d,
+                s * s * s * e + 3.0 * s * s * t * (e - a) + 3.0 * s * t * t * (e - a - b) + t * t * t * (e - a - b - c));
+}
+
+vec2 squircleCornerSlope(float t, float e, float a, float b, float c, float d)
+{
+    float s = 1.0 - t;
+    return vec2(3.0 * t * t * d,
+                -3.0 * s * s * a - 6.0 * s * t * b - 3.0 * t * t * c);
+}
+
+// Signed distance to a rounded box with continuous corners: positive outside, negative
+// inside; `outward` is the direction out of the shape at the nearest point of its edge.
 float squircleSDF(vec2 p, vec2 halfSize, float r, float smoothK, out vec2 outward)
 {
-    float minHalf = min(halfSize.x, halfSize.y);
-    float rc = clamp(r, 0.0, minHalf);
-
-    // Superellipse exponent: smoothK = 0 -> circular arc (n = 2.0),
-    // smoothK = 0.73 -> continuous squircle curvature (n ~= 4.2).
-    float n = mix(2.0, 5.0, clamp(smoothK, 0.0, 1.0));
-
-    vec2 inner = max(halfSize - vec2(rc), vec2(0.0));
-    vec2 q = abs(p) - inner;
-    vec2 sgn = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
-
-    if (q.x > 0.0 && q.y > 0.0 && rc > 0.001) {
-        vec2 u = q / rc;
-        float lp = pow(pow(u.x, n) + pow(u.y, n), 1.0 / n);
-        float d = (lp - 1.0) * rc;
-
-        // Analytical gradient of the Lp norm for smooth normal across the squircle corner
-        vec2 grad = vec2(
-            pow(max(u.x, 1e-5), n - 1.0),
-            pow(max(u.y, 1e-5), n - 1.0)
-        );
-        float gl = length(grad);
-        outward = (gl > 1e-5 ? (grad / gl) : normalize(u)) * sgn;
-        return d;
+    float room = min(halfSize.x, halfSize.y);
+    float radius = clamp(r, 0.0, room);
+    vec2 side = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
+    vec2 q = halfSize - abs(p);
+    float smoothing = radius > 0.0 ? clamp(room / radius - 1.0, 0.0, clamp(smoothK, 0.0, 0.73)) : 0.0;
+    float e = (1.0 + smoothing) * radius;
+    if (q.x >= e || q.y >= e || radius <= 0.0) {
+        if (q.x < 0.0 && q.y < 0.0) {
+            vec2 corner = normalize(-q);
+            outward = corner * side;
+            return length(q);
+        }
+        if (q.x < q.y) {
+            outward = vec2(side.x, 0.0);
+            return -q.x;
+        }
+        outward = vec2(0.0, side.y);
+        return -q.y;
     }
 
-    // Flat sides
-    if (q.x > q.y) {
-        outward = vec2(sgn.x, 0.0);
-        return q.x - rc;
-    } else {
-        outward = vec2(0.0, sgn.y);
-        return q.y - rc;
+    // The corner is the same either side of its diagonal: work on the half by the side
+    // the point is nearer, with u in from that side and v in from the other.
+    bool swapped = q.x > q.y;
+    vec2 w = swapped ? q.yx : q;
+    float arc = 1.5707963 * (1.0 - smoothing);
+    float chord = sin(arc * 0.5) * radius * 1.4142136;
+    float beta = 0.7853982 * smoothing;
+    float c = radius * tan((1.5707963 - arc) * 0.25) * cos(beta);
+    float d = c * tan(beta);
+    float b = (e - chord - c - d) / 3.0;
+    float a = 2.0 * b;
+
+    // The nearest point of the curve: the best of five, then Newton's method.
+    float t = 0.0;
+    float best = 1e20;
+    for (int i = 0; i <= 4; ++i) {
+        float ti = float(i) * 0.25;
+        vec2 o = squircleCornerCurve(ti, e, a, b, c, d) - w;
+        float dd = dot(o, o);
+        if (dd < best) {
+            best = dd;
+            t = ti;
+        }
     }
+    for (int i = 0; i < 4; ++i) {
+        vec2 o = squircleCornerCurve(t, e, a, b, c, d) - w;
+        vec2 slope = squircleCornerSlope(t, e, a, b, c, d);
+        float s = 1.0 - t;
+        vec2 bend = vec2(6.0 * t * d, 6.0 * s * a - 6.0 * (s - t) * b - 6.0 * t * c);
+        float f = dot(o, slope);
+        float df = dot(slope, slope) + dot(o, bend);
+        t = clamp(t - f / max(df, 1e-6), 0.0, 1.0);
+    }
+    vec2 onCurve = squircleCornerCurve(t, e, a, b, c, d);
+    vec2 tangent = squircleCornerSlope(t, e, a, b, c, d);
+    tangent = dot(tangent, tangent) > 1e-12 ? normalize(tangent) : vec2(0.0, -1.0);
+    // Out of the shape is to the left of the curve as it runs from the side.
+    vec2 normal = vec2(tangent.y, -tangent.x);
+    float gap = length(w - onCurve);
+    if (dot(w - onCurve, normal) < 0.0) {
+        gap = -gap;
+    }
+
+    // The arc, round the centre (radius, radius), where the point lies in its half of it.
+    vec2 m = w - vec2(radius);
+    float angle = atan(m.y, m.x);
+    if (angle < 0.0) {
+        angle += 6.2831853;
+    }
+    float arcDistance = length(m) - radius;
+    if (arc > 1e-4 && angle >= 3.9269908 - arc * 0.5 && angle <= 3.9269908 && abs(arcDistance) < abs(gap)) {
+        gap = arcDistance;
+        normal = length(m) > 1e-6 ? m / length(m) : vec2(-0.7071068);
+    }
+
+    // Back from the corner's terms: u and v grow inward, against the side's direction.
+    vec2 local = swapped ? normal.yx : normal;
+    outward = -local * side;
+    return gap;
 }
 
 vec3 adjustVibrancy(vec3 rgb, float sat, float con)

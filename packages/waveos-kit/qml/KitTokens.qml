@@ -74,10 +74,10 @@ QtObject {
     readonly property int space6: 24
 
     // Concentric corner radii (outerRadius = innerRadius + inset)
-    readonly property real radiusWindow:   20
-    readonly property real radiusSidebar:  12 // 20 - 8 inset
+    readonly property real radiusWindow:   26
+    readonly property real radiusSidebar:  18 // 26 - 8 inset
     readonly property real radiusDock:     22
-    readonly property real radiusPopover:  18
+    readonly property real radiusPopover:  20
     readonly property real radiusCard:     12
     readonly property real radiusControl:  8
     readonly property real radiusPill:     999

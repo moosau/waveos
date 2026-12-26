@@ -152,9 +152,9 @@ QtObject {
     }
 
     // Shapes: corners, and the focus ring drawn around a control that has the keyboard.
-    readonly property real windowRadius: 20
-    readonly property real windowTitlebarRadius: 14
-    readonly property real sheetRadius: 18
+    readonly property real windowRadius: 26
+    readonly property real windowTitlebarRadius: 16
+    readonly property real sheetRadius: 26
     readonly property real groupBoxRadius: 12
     // WaveOS focus ring: a soft 3px accent halo at 55%, with a crisp inner line.
     readonly property real focusRingWidth: 3
@@ -379,13 +379,13 @@ QtObject {
     // opacity]; a font is {size, weight, lineHeight, tracking}; padding is [top, right,
     // bottom, left].
     readonly property var liquidGlassLooks: ({
-        "large": { "radius": 18, "fill": ["glassLarge", 1], "shadow": [{ "x": 0, "y": 14, "blur": 40, "spread": 0, "color": "#24000000", "inner": false }, { "x": 0, "y": 1, "blur": 4, "spread": 0, "color": "#14000000", "inner": false }], "frost": 14, "specular": 0.78, "lightAngle": -45, "bevel": 1 },
-        "medium": { "radius": 18, "fill": ["glassMedium", 1], "shadow": [{ "x": 0, "y": 12, "blur": 36, "spread": 0, "color": "#21000000", "inner": false }, { "x": 0, "y": 1, "blur": 4, "spread": 0, "color": "#12000000", "inner": false }], "frost": 12, "specular": 0.78, "lightAngle": -45, "bevel": 1 },
-        "small": { "radius": 1000, "fill": ["toolbarGlass", 1], "shadow": [{ "x": 0, "y": 6, "blur": 22, "spread": 0, "color": "#1c000000", "inner": false }, { "x": 0, "y": 1, "blur": 3, "spread": 0, "color": "#12000000", "inner": false }], "frost": 7, "specular": 0.72, "lightAngle": -45, "bevel": 1 },
+        "large": { "radius": 34, "fill": ["glassLarge", 1], "shadow": [{ "x": 0, "y": 14, "blur": 40, "spread": 0, "color": "#24000000", "inner": false }, { "x": 0, "y": 1, "blur": 4, "spread": 0, "color": "#14000000", "inner": false }], "frost": 14, "specular": 0.78, "lightAngle": -45, "bevel": 1 },
+        "medium": { "radius": 34, "fill": ["glassMedium", 1], "shadow": [{ "x": 0, "y": 12, "blur": 36, "spread": 0, "color": "#21000000", "inner": false }, { "x": 0, "y": 1, "blur": 4, "spread": 0, "color": "#12000000", "inner": false }], "frost": 12, "specular": 0.78, "lightAngle": -45, "bevel": 1 },
+        "small": { "radius": 296, "fill": ["toolbarGlass", 1], "shadow": [{ "x": 0, "y": 6, "blur": 22, "spread": 0, "color": "#1c000000", "inner": false }, { "x": 0, "y": 1, "blur": 3, "spread": 0, "color": "#12000000", "inner": false }], "frost": 7, "specular": 0.72, "lightAngle": -45, "bevel": 1 },
         "smallPrimary": { "radius": 1000, "fill": ["accentLabel", 1], "shadow": [{ "x": 0, "y": 6, "blur": 22, "spread": 0, "color": "#1c000000", "inner": false }, { "x": 0, "y": 1, "blur": 3, "spread": 0, "color": "#12000000", "inner": false }], "frost": 7, "specular": 0.60, "lightAngle": -45, "bevel": 1 }
     })
     readonly property var menuLooks: ({
-        "radius": 12,
+        "radius": 13,
         "padding": [5, 12, 5, 12],
         "shadow": [{ "x": 0, "y": 9, "blur": 26, "spread": 0, "color": "#26000000", "inner": false }, { "x": 0, "y": 1, "blur": 3, "spread": 0, "color": "#18000000", "inner": false }],
         "glass": "medium",
@@ -413,7 +413,7 @@ QtObject {
         "headerSpacing": 10
     })
     readonly property var popoverLooks: ({
-        "radius": 18,
+        "radius": 20,
         "arrowDepth": 10.5,
         "arrowWidth": 35.44,
         "arrowInset": 27.02,
@@ -421,7 +421,7 @@ QtObject {
         "shadow": [{ "x": 0, "y": 8, "blur": 22, "spread": 0, "color": "#26000000", "inner": false }, { "x": 0, "y": 1, "blur": 4, "spread": 0, "color": "#1c000000", "inner": false }]
     })
     readonly property var toolTipLooks: ({
-        "radius": 8,
+        "radius": 1,
         "padding": [5, 9, 5, 9],
         "fill": ["materialThick", 1],
         "blur": 20,
@@ -431,7 +431,7 @@ QtObject {
     })
     readonly property var alertLooks: ({
         "width": 260,
-        "radius": 18,
+        "radius": 26,
         "glass": "medium",
         "padding": [20, 16, 16, 16],
         "spacing": 16,
@@ -454,7 +454,7 @@ QtObject {
         "buttons": { "destructive": { "fill": ["accentsRed", 0.2314], "label": ["accentsRed", 1] }, "primary": { "fill": ["accentLabel", 1], "label": ["labelsWhite", 1] }, "secondary": { "fill": ["fillsVibrantSecondaryAlpha", 1], "label": ["labelsPrimary", 1] } }
     })
     readonly property var sheetLooks: ({
-        "radius": 18,
+        "radius": 26,
         "padding": [20, 20, 20, 20],
         "spacing": 20,
         "shadow": [{ "x": 0, "y": 18, "blur": 52, "spread": 0, "color": "#4d000000", "inner": false }, { "x": 0, "y": 0, "blur": 1, "spread": 1, "color": "#29000000", "inner": false }],
@@ -462,7 +462,7 @@ QtObject {
     })
     readonly property var notificationLooks: ({
         "width": 344,
-        "radius": 18,
+        "radius": 16,
         "glass": "medium",
         "padding": [12, 9, 12, 13],
         "spacing": 13,
@@ -481,7 +481,7 @@ QtObject {
         "utility": { "size": 10, "spacing": 7, "padding": 3, "close": ["windowControlClose", 1], "minimize": ["windowControlMinimize", 1], "zoom": ["windowControlZoom", 1], "closeRim": ["windowControlCloseRim", 1], "minimizeRim": ["windowControlMinimizeRim", 1], "zoomRim": ["windowControlZoomRim", 1], "inactive": ["windowControlInactive", 1], "inactiveRim": ["windowControlInactiveRim", 1], "rimWidth": 0.5 },
         "mark": { "color": "graysBlack", "opacity": 0.5, "span": 0.5 },
         "titleBar": { "padding": [8, 8, 8, 8], "spacing": 16, "title": ["windowTitle", 1], "titleFont": { "size": 15, "weight": 700, "lineHeight": 16, "tracking": 0 }, "subtitle": ["labelsSecondary", 1], "subtitleFont": { "size": 11, "weight": 500, "lineHeight": 11, "tracking": 0 }, "titleSpacing": 0, "symbol": ["labelsSecondary", 1], "symbolSpacing": 3, "titleFontOverSubtitle": { "size": 13, "weight": 700, "lineHeight": 16, "tracking": 0 } },
-        "utilityPanel": { "radius": 12, "fill": "windowBackground", "shadow": [{ "x": 0, "y": 8, "blur": 28, "spread": 0, "color": "#33000000", "inner": false }], "titleBarHeight": 24, "controlsInset": 5, "title": ["labelsPrimary", 1], "titleFont": { "size": 13, "weight": 700, "lineHeight": 13, "tracking": 0 }, "divider": ["labelsQuaternary", 1] },
+        "utilityPanel": { "radius": 15, "fill": "windowBackground", "shadow": [{ "x": 0, "y": 8, "blur": 28, "spread": 0, "color": "#33000000", "inner": false }], "titleBarHeight": 24, "controlsInset": 5, "title": ["labelsPrimary", 1], "titleFont": { "size": 13, "weight": 700, "lineHeight": 13, "tracking": 0 }, "divider": ["labelsQuaternary", 1] },
         "toolbar": { "padding": [8, 8, 8, 8], "spacing": 8, "height": 52, "title": ["windowTitle", 1], "titleFont": { "size": 15, "weight": 700, "lineHeight": 16, "tracking": 0 } },
         "toolbarButtons": { "medium.clicked": { "height": 24, "width": 36, "padding": [2, 2, 2, 2], "symbol": ["toolbarSymbol", 1], "symbolFont": { "size": 10, "weight": 600, "lineHeight": 22, "tracking": 0 }, "fill": ["fillsVibrantSecondaryAlpha", 1] }, "medium.disabled": { "height": 24, "width": 36, "padding": [2, 2, 2, 2], "symbol": ["labelsVibrantTertiaryAlpha", 1], "symbolFont": { "size": 10, "weight": 600, "lineHeight": 22, "tracking": 0 }, "fill": null }, "medium.idle": { "height": 24, "width": 36, "padding": [2, 2, 2, 2], "symbol": ["toolbarSymbol", 1], "symbolFont": { "size": 10, "weight": 600, "lineHeight": 22, "tracking": 0 }, "fill": null }, "xl.clicked": { "height": 36, "width": 36, "padding": [4, 4, 4, 4], "symbol": ["toolbarSymbol", 1], "symbolFont": { "size": 13, "weight": 500, "lineHeight": 22, "tracking": 0 }, "fill": ["fillsVibrantSecondaryAlpha", 1] }, "xl.disabled": { "height": 36, "width": 36, "padding": [4, 4, 4, 4], "symbol": ["labelsVibrantTertiaryAlpha", 1], "symbolFont": { "size": 13, "weight": 500, "lineHeight": 22, "tracking": 0 }, "fill": null }, "xl.idle": { "height": 36, "width": 36, "padding": [4, 4, 4, 4], "symbol": ["toolbarSymbol", 1], "symbolFont": { "size": 13, "weight": 500, "lineHeight": 22, "tracking": 0 }, "fill": null } },
         "groupButtons": { "medium.disabled": { "width": 36, "height": 20, "padding": [3, 7, 3, 7], "radius": 100, "symbol": ["labelsVibrantTertiaryAlpha", 1], "symbolFont": { "size": 10, "weight": 600, "lineHeight": 12, "tracking": 0 }, "fill": null }, "medium.idle": { "width": 36, "height": 20, "padding": [3, 7, 3, 7], "radius": 100, "symbol": ["toolbarSymbol", 1], "symbolFont": { "size": 10, "weight": 600, "lineHeight": 12, "tracking": 0 }, "fill": null }, "medium.selected": { "width": 36, "height": 20, "padding": [3, 7, 3, 7], "radius": 100, "symbol": ["toolbarSymbol", 1], "symbolFont": { "size": 10, "weight": 600, "lineHeight": 12, "tracking": 0 }, "fill": ["fillsVibrantSecondaryAlpha", 1] }, "xl.disabled": { "width": 30, "height": 28, "padding": [0, 5, 0, 5], "radius": 100, "symbol": ["labelsVibrantTertiaryAlpha", 1], "symbolFont": { "size": 13, "weight": 500, "lineHeight": 22, "tracking": 0 }, "fill": null }, "xl.idle": { "width": 30, "height": 28, "padding": [0, 5, 0, 5], "radius": 100, "symbol": ["toolbarSymbol", 1], "symbolFont": { "size": 13, "weight": 500, "lineHeight": 22, "tracking": 0 }, "fill": null }, "xl.selected": { "width": 30, "height": 28, "padding": [0, 5, 0, 5], "radius": 100, "symbol": ["toolbarSymbol", 1], "symbolFont": { "size": 13, "weight": 500, "lineHeight": 22, "tracking": 0 }, "fill": ["fillsVibrantSecondaryAlpha", 1] } },
@@ -506,7 +506,7 @@ QtObject {
         "medium.symbol.default": { "height": 32, "inset": 10, "radius": 8, "padding": [8, 10, 8, 9], "spacing": 7, "fill": null, "opacity": 1, "label": ["labelsVibrantPrimaryAlpha", 1], "font": { "size": 13, "weight": 500, "lineHeight": 16, "tracking": 0 }, "symbol": ["labelsVibrantPrimaryAlpha", 1], "iconSize": 20, "detail": ["labelsVibrantTertiaryAlpha", 1] },
         "medium.symbol.disabled": { "height": 32, "inset": 10, "radius": 8, "padding": [8, 10, 8, 9], "spacing": 7, "fill": null, "opacity": 0.5, "label": ["labelsVibrantPrimaryAlpha", 1], "font": { "size": 13, "weight": 500, "lineHeight": 16, "tracking": 0 }, "symbol": ["labelsVibrantPrimaryAlpha", 1], "iconSize": 20, "detail": ["labelsVibrantTertiaryAlpha", 1] },
         "medium.symbol.selected": { "height": 32, "inset": 10, "radius": 8, "padding": [8, 10, 8, 9], "spacing": 7, "fill": ["accentSoft", 1], "opacity": 1, "label": ["accentLabel", 1], "font": { "size": 13, "weight": 500, "lineHeight": 16, "tracking": 0 }, "symbol": ["accentLabel", 1], "iconSize": 20, "detail": ["labelsVibrantTertiaryAlpha", 1] },
-        "panel": { "width": 240, "margin": 8, "radius": 12, "glass": "medium", "fill": ["sidebarGlass", 1], "saturation": [1.24, 1.24], "inactiveFill": ["sidebarGlassInactive", 1], "shadow": [{ "x": 0, "y": 6, "blur": 22, "spread": 0, "color": "#26000000", "inner": false }], "padding": [10, 0, 10, 0], "controlsHeight": 32, "controlsInset": 10 },
+        "panel": { "width": 240, "margin": 8, "radius": 18, "glass": "medium", "fill": ["sidebarGlass", 1], "saturation": [1.24, 1.24], "inactiveFill": ["sidebarGlassInactive", 1], "shadow": [{ "x": 0, "y": 6, "blur": 22, "spread": 0, "color": "#26000000", "inner": false }], "padding": [10, 0, 10, 0], "controlsHeight": 32, "controlsInset": 10 },
         "small.folder": { "padding": [4, 10, 4, 6], "spacing": 4, "indent": 22, "disclosureWidth": 16, "disclosure": ["labelsTertiary", 1], "disclosureFont": { "size": 11, "weight": 700, "lineHeight": 18, "tracking": 0 } },
         "small.header": { "height": 34, "padding": [15, 12, 5, 18], "title": ["labelsSecondary", 1], "titleFont": { "size": 11, "weight": 700, "lineHeight": 14, "tracking": 0 }, "detail": ["labelsSecondary", 1], "detailFont": { "size": 11, "weight": 500, "lineHeight": 14, "tracking": 0 }, "disclosureWidth": 24, "disclosure": ["labelsTertiary", 1], "disclosureFont": { "size": 11, "weight": 700, "lineHeight": 14, "tracking": 0 } },
         "small.image.default": { "height": 24, "inset": 10, "radius": 8, "padding": [4, 10, 4, 8], "spacing": 4, "fill": null, "opacity": 1, "label": ["labelsVibrantPrimaryAlpha", 1], "font": { "size": 11, "weight": 500, "lineHeight": 16, "tracking": 0 }, "symbol": null, "iconSize": 14, "detail": ["labelsVibrantTertiaryAlpha", 1] },

@@ -19,7 +19,24 @@ CC BY-SA 3.0 is not compatible with GPL-3.0-or-later for creating a single combi
 
 ## App icons
 
-All icon PNGs in `icons/` (`waveos-files.png`, `waveos-browser.png`, `waveos-messages.png`, `waveos-mail.png`, `waveos-photos.png`, `waveos-calendar.png`, `waveos-notes.png`, `waveos-music.png`, `waveos-store.png`, `waveos-camera.png`, `waveos-calculator.png`, `waveos-editor.png`, `waveos-terminal.png`, `waveos-settings.png`, `waveos-gallery.png`, `waveos-launchpad.png`, `waveos-downloads.png`, `waveos-trash.png`) are original WaveOS artwork, drawn procedurally for this project. They are not copied from any other vendor's icon set. `waveos-gallery.png` follows the prism mark defined in `src/iconprovider.cpp`.
+All icon PNGs in `icons/` are the WaveOS system app icons from `system/icons/kit/light/` (the same pictures installed as `/usr/share/waveos/icons/light/`), copied under the fallback shell's names so it, compact Settings and the gallery show exactly WaveOS's own app artwork rather than a second icon set. They are original WaveOS artwork licensed GPL-3.0-or-later; see `NOTICE` and `system/icons/SOURCE.md`.
 
-
-Adaptation: cropped to 16:10 and colour-graded toward a warm golden-hour sunset for the WaveOS desktop.
+| Fallback asset | WaveOS kit icon |
+|---|---|
+| `waveos-files.png` | `files.png` |
+| `waveos-launchpad.png` | `apps.png` |
+| `waveos-browser.png` | `browser.png` |
+| `waveos-photos.png` | `photos.png` |
+| `waveos-calendar.png` | `calendar.png` |
+| `waveos-notes.png` | `notes.png` |
+| `waveos-calculator.png` | `calculator.png` |
+| `waveos-terminal.png` | `terminal.png` |
+| `waveos-gallery.png` | `preview.png` |
+| `waveos-messages.png`, `waveos-mail.png` | `contacts.png` |
+| `waveos-camera.png` | `imagecapture.png` |
+| `waveos-editor.png` | `textedit.png` |
+| `waveos-music.png` | `music.png` |
+| `waveos-store.png` | `store.png` |
+| `waveos-settings.png` | `settings.png` |
+| `waveos-downloads.png` | `downloads.png` |
+| `waveos-trash.png` | `trash.png` |
