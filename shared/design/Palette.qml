@@ -60,12 +60,9 @@ QtObject {
 
     // Liquid Glass tints: light frosted milk (246,247,250) and dark frosted slate
     // (32,34,40), translucent enough for KWin's backdrop blur to show through.
-    readonly property color glassLarge: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.70)
-                                             : Qt.rgba(246/255, 247/255, 250/255, 0.66)
-    readonly property color glassMedium: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.66)
-                                              : Qt.rgba(246/255, 247/255, 250/255, 0.64)
-    readonly property color glassSmall: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.62)
-                                             : Qt.rgba(246/255, 247/255, 250/255, 0.60)
+    readonly property color glassLarge: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.70) : "#ccfafafa"
+    readonly property color glassMedium: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.66) : "#abf5f5f5"
+    readonly property color glassSmall: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.62) : "#80ffffff"
 
     readonly property color glyphBlack: dark ? "#fff5f5f7" : "#ff1d1d1f"
     readonly property color glyphsNeutralDisabled: dark ? Qt.rgba(245/255, 245/255, 247/255, 0.30)
@@ -111,19 +108,15 @@ QtObject {
                                                     : Qt.rgba(246/255, 247/255, 250/255, 0.86)
     readonly property color materialUltraThin: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.36)
                                                     : Qt.rgba(246/255, 247/255, 250/255, 0.36)
-    readonly property color popoverFill: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.70)
-                                              : Qt.rgba(246/255, 247/255, 250/255, 0.68)
+    readonly property color popoverFill: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.70) : "#b2ffffff"
     readonly property color separatorVibrant: dark ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(0, 0, 0, 0.10)
-    readonly property color sidebarGlass: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.70)
-                                               : Qt.rgba(246/255, 247/255, 250/255, 0.68)
-    readonly property color sidebarGlassInactive: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.92)
-                                                       : Qt.rgba(246/255, 247/255, 250/255, 0.92)
+    readonly property color sidebarGlass: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.70) : "#e6fefefe"
+    readonly property color sidebarGlassInactive: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.92) : "#fff5f5f5"
     readonly property color switchMark: dark ? Qt.rgba(1, 1, 1, 0.26) : Qt.rgba(0, 0, 0, 0.24)
     readonly property color textBackground: dark ? "#ff232428" : "#ffffffff"
     readonly property color textVibrantPrimary: dark ? Qt.rgba(245/255, 245/255, 247/255, 0.68)
                                                      : Qt.rgba(29/255, 29/255, 31/255, 0.68)
-    readonly property color toolbarGlass: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.62)
-                                               : Qt.rgba(246/255, 247/255, 250/255, 0.64)
+    readonly property color toolbarGlass: dark ? Qt.rgba(32/255, 34/255, 40/255, 0.62) : "#80ffffff"
     readonly property color toolbarSymbol: dark ? Qt.rgba(245/255, 245/255, 247/255, 0.86)
                                                 : Qt.rgba(29/255, 29/255, 31/255, 0.82)
     readonly property color windowBackground: dark ? "#ff1c1d20" : "#fff5f5f7"

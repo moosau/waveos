@@ -25,12 +25,21 @@ const QString launchersKey = QStringLiteral("launchers");
 const QString recentsKey = QStringLiteral("recents");
 // More are kept than the Dock shows, for when some of them are kept in it or open.
 const int recentsKept = 10;
-// The apps a new account's Dock has, after Files and Apps.
+// The apps a new account's Dock has, after Files and Apps: the original WaveOS
+// arrangement of the apps that ship with the desktop.
 const QStringList kept = {
     QStringLiteral("applications:firefox_firefox.desktop"),
-    QStringLiteral("applications:org.kde.konsole.desktop"),
-    QStringLiteral("applications:org.waveos.TextEdit.desktop"),
     QStringLiteral("applications:org.waveos.Store.desktop"),
+    QStringLiteral("applications:org.waveos.Photos.desktop"),
+    QStringLiteral("applications:org.waveos.Calendar.desktop"),
+    QStringLiteral("applications:org.waveos.Notes.desktop"),
+    QStringLiteral("applications:org.waveos.Calculator.desktop"),
+    QStringLiteral("applications:org.waveos.Music.desktop"),
+    QStringLiteral("applications:org.waveos.TextEdit.desktop"),
+    QStringLiteral("applications:org.waveos.Clock.desktop"),
+    QStringLiteral("applications:org.kde.konsole.desktop"),
+    QStringLiteral("applications:org.waveos.Preview.desktop"),
+    QStringLiteral("applications:org.waveos.Weather.desktop"),
     QStringLiteral("applications:waveos-settings.desktop"),
 };
 

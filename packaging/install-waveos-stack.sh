@@ -202,8 +202,9 @@ if [ ! -f "$HOME/.config/waveos/widgets.json" ]; then
 fi
 
 # Dock: WaveOS's own Dock.qml, icon kit and defaults (shell/src/DockStore.cpp `kept`).
-# Files, Apps, then the pinned apps — Browser (Firefox), Terminal (Konsole), TextEdit, Store,
-# Settings — and after the separator Downloads and the Trash. 50 px icons, 31% magnification.
+# Files, Apps, then the original pinned apps — Browser (Firefox), Store, Photos, Calendar,
+# Notes, Calculator, Music, TextEdit, Clock, Terminal (Konsole), Preview, Weather, Settings
+# — and after the separator Downloads and the Trash. 50 px icons, 31% magnification.
 FIREFOX_ID="firefox_firefox.desktop"
 for d in /usr/local/share/applications /usr/share/applications /var/lib/snapd/desktop/applications; do
     [ -f "$d/firefox_firefox.desktop" ] && FIREFOX_ID="firefox_firefox.desktop"
@@ -226,7 +227,7 @@ if [ ! -f "$HOME/.config/waveosdockrc" ] || ! grep -q '^launchers=' "$HOME/.conf
     kwriteconfig6 --file waveosdockrc --group General --key position bottom
     kwriteconfig6 --file waveosdockrc --group General --key autoHide false
     kwriteconfig6 --file waveosdockrc --group General --key launchers \
-"applications:${FIREFOX_ID},applications:${TERMINAL_ID},applications:org.waveos.TextEdit.desktop,applications:org.waveos.Store.desktop,applications:waveos-settings.desktop"
+"applications:${FIREFOX_ID},applications:org.waveos.Store.desktop,applications:org.waveos.Photos.desktop,applications:org.waveos.Calendar.desktop,applications:org.waveos.Notes.desktop,applications:org.waveos.Calculator.desktop,applications:org.waveos.Music.desktop,applications:org.waveos.TextEdit.desktop,applications:org.waveos.Clock.desktop,applications:${TERMINAL_ID},applications:org.waveos.Preview.desktop,applications:org.waveos.Weather.desktop,applications:waveos-settings.desktop"
 fi
 
 kbuildsycoca6 --noincremental >/dev/null 2>&1 || true

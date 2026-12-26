@@ -225,21 +225,21 @@ Item {
         maskInput: glass.maskInput
     }
 
-    // The fill, WaveOS's crisp 1px specular rim (bright top-left, quiet elsewhere), a
-    // faint milk sheen from the top and a hairline around the edge so the pane stays
-    // legible over a wallpaper of its own colour.
+    // The fill and the specular rim, as WaveOS draws them: bright at the top left and the
+    // bottom right and half there between. No dark hairline or extra sheen: in Light they
+    // turned glass buttons and sidebars grey.
     GlassShaderFace {
         anchors.fill: parent
         anchors.margins: -1
         outset: 1
         radius: glass.radius
         fill: glass.fill
-        sheen: glass.reduced ? "transparent" : Qt.rgba(1, 1, 1, glass.dark ? 0.06 : 0.14)
-        sheenReach: 0.32
         rimWidth: glass.look.bevel
-        rimBright: glass.dark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, glass.look.specular)
-        rimDim: glass.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.34)
-        hairline: glass.colors.borderHairline
+        rimBright: !glass.dark ? Qt.rgba(1, 1, 1, glass.look.specular)
+                   : glass.size === LiquidWave.Small && !glass.primary ? "transparent" : glass.colors.edge
+        rimDim: !glass.dark ? Qt.rgba(1, 1, 1, glass.look.specular / 2)
+                : glass.size === LiquidWave.Small && !glass.primary ? "transparent" : glass.colors.edge
+        hairline: "transparent"
         innerWidth: 0
     }
 }

@@ -94,10 +94,10 @@ float squircleSDF(vec2 p, vec2 halfSize, float r, float smoothK, out vec2 outwar
     // the point is nearer, with u in from that side and v in from the other.
     bool swapped = q.x > q.y;
     vec2 w = swapped ? q.yx : q;
-    float arc = 1.5707963 * (1.0 - smoothing);
-    float chord = sin(arc * 0.5) * radius * 1.4142136;
-    float beta = 0.7853982 * smoothing;
-    float c = radius * tan((1.5707963 - arc) * 0.25) * cos(beta);
+    float arc = 1.570796327 * (1.0 - smoothing);
+    float chord = sin(arc * 0.5) * radius * 1.414213562;
+    float beta = 0.785398163 * smoothing;
+    float c = radius * tan((1.570796327 - arc) * 0.25) * cos(beta);
     float d = c * tan(beta);
     float b = (e - chord - c - d) / 3.0;
     float a = 2.0 * b;
@@ -137,10 +137,11 @@ float squircleSDF(vec2 p, vec2 halfSize, float r, float smoothK, out vec2 outwar
     vec2 m = w - vec2(radius);
     float angle = atan(m.y, m.x);
     if (angle < 0.0) {
-        angle += 6.2831853;
+        angle += 6.283185307;
     }
     float arcDistance = length(m) - radius;
-    if (arc > 1e-4 && angle >= 3.9269908 - arc * 0.5 && angle <= 3.9269908 && abs(arcDistance) < abs(gap)) {
+    const float kCornerAngle = 3.926990817; // 5*pi/4, the corner diagonal
+    if (arc > 1e-4 && angle >= kCornerAngle - arc * 0.5 && angle <= kCornerAngle + 1e-5 && abs(arcDistance) < abs(gap)) {
         gap = arcDistance;
         normal = length(m) > 1e-6 ? m / length(m) : vec2(-0.7071068);
     }
@@ -193,6 +194,13 @@ vec3 blurredBackdrop(vec2 uv, float radiusPx)
     return sum / wsum;
 }
 
+// Qt passes ShaderEffect colour uniforms premultiplied. Un-premultiply them so fills,
+// sheens and rims are composited as authored, then premultiply once at the very end.
+vec4 straightColor(vec4 c)
+{
+    return c.a > 0.0001 ? vec4(c.rgb / c.a, c.a) : vec4(0.0);
+}
+
 void main()
 {
     vec2 pos = qt_TexCoord0 * size;
@@ -202,8 +210,20 @@ void main()
     vec2 outward;
     float d = squircleSDF(p, halfSize, radius, smoothing, outward);
 
-    // Anti-aliased coverage
-    float aa = max(fwidth(d), 0.75);
+    vec4 tint = straightColor(tintColor);
+    vec4 solid = straightColor(solidFallback);
+    vec4 hairline = straightColor(hairlineColor);
+    vec4 sheen = straightColor(sheenColor);
+    vec4 rimBright = straightColor(rimBrightColor);
+    vec4 rimDim = straightColor(rimDimColor);
+    vec4 innerBright = straightColor(innerBrightColor);
+    vec4 innerDim = straightColor(innerDimColor);
+    vec4 innerShadowCol = straightColor(innerShadowColor);
+    vec4 innerGlowCol = straightColor(innerGlowColor);
+
+    // Anti-aliased coverage: one device pixel. fwidth(d) spikes at the continuous
+    // corner's diagonal crease and would spread thin lines out of every corner.
+    float aa = 1.0 / max(pixelRatio, 0.5);
     float coverage = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, d);
     if (coverage <= 0.001) {
         discard;
@@ -213,10 +233,10 @@ void main()
 
     // Accessibility fallback: solid crisp surface + 1px hairline
     if (reducedTransp > 0.5) {
-        vec3 base = solidFallback.rgb;
         float edgeMask = 1.0 - smoothstep(0.0, 1.25, inward);
-        vec3 col = mix(base, hairlineColor.rgb, edgeMask * hairlineColor.a);
-        fragColor = vec4(col, solidFallback.a) * coverage * qt_Opacity;
+        vec3 col = mix(solid.rgb, hairline.rgb, edgeMask * hairline.a);
+        float solidAlpha = solid.a * coverage * qt_Opacity;
+        fragColor = vec4(col * solidAlpha, solidAlpha);
         return;
     }
 
@@ -229,8 +249,8 @@ void main()
     float lensCurve = bevel > 0.001 ? (1.0 - sqrt(max(1.0 - across * across, 0.0))) : 0.0;
     vec2 dispPx = -outward * (refractPx * lensCurve);
 
-    vec3 glassRgb = tintColor.rgb;
-    float glassAlpha = tintColor.a;
+    vec3 glassRgb = tint.rgb;
+    float glassAlpha = tint.a;
 
     if (hasBackdrop > 0.5) {
         vec2 invSize = 1.0 / max(size, vec2(1.0));
@@ -262,16 +282,16 @@ void main()
         float grainNoise = hash12(floor(pos * max(pixelRatio, 0.5))) - 0.5;
         refracted += grainNoise * grain * 2.0;
 
-        glassRgb = mix(refracted, tintColor.rgb, tintColor.a);
+        glassRgb = mix(refracted, tint.rgb, tint.a);
         glassAlpha = 1.0;
     }
 
     if (useAuthoredRim > 0.5) {
         // Overlay mode: the fill's top sheen.
-        if (sheenColor.a > 0.001 && sheenReach > 0.0) {
+        if (sheen.a > 0.001 && sheenReach > 0.0) {
             float t = clamp(pos.y / max(size.y * sheenReach, 1.0), 0.0, 1.0);
-            float sa = sheenColor.a * (1.0 - t);
-            glassRgb = mix(glassRgb, sheenColor.rgb, sa);
+            float sa = sheen.a * (1.0 - t);
+            glassRgb = mix(glassRgb, sheen.rgb, sa);
             glassAlpha = sa + glassAlpha * (1.0 - sa);
         }
 
@@ -305,27 +325,27 @@ void main()
             glassAlpha = a + glassAlpha * (1.0 - a);
         }
 
-        if (innerShadowColor.a > 0.001 && innerShadowDepth > 0.0) {
+        if (innerShadowCol.a > 0.001 && innerShadowDepth > 0.0) {
             float dd = inward - rimWidth;
             if (dd > 0.0 && dd < innerShadowDepth) {
                 float deep = sin(3.14159265 * dd / innerShadowDepth);
                 float up = max(-outward.y, 0.0);
-                float a = innerShadowColor.a * deep * up * up;
-                glassRgb = mix(glassRgb, innerShadowColor.rgb, a);
+                float a = innerShadowCol.a * deep * up * up;
+                glassRgb = mix(glassRgb, innerShadowCol.rgb, a);
             }
         }
-        if (innerGlowColor.a > 0.001 && innerGlowDepth > 0.0) {
+        if (innerGlowCol.a > 0.001 && innerGlowDepth > 0.0) {
             float dd = inward - rimWidth;
             if (dd > 0.0 && dd < innerGlowDepth) {
                 float near = exp(-2.0 * dd / innerGlowDepth);
                 float round = clamp(0.9 - 0.9 * outward.y, 0.0, 1.0);
-                float a = innerGlowColor.a * near * round;
-                glassRgb = mix(glassRgb, innerGlowColor.rgb, a);
+                float a = innerGlowCol.a * near * round;
+                glassRgb = mix(glassRgb, innerGlowCol.rgb, a);
             }
         }
-        if (hairlineColor.a > 0.001) {
+        if (hairline.a > 0.001) {
             float hm = 1.0 - smoothstep(0.0, 1.0, inward);
-            glassRgb = mix(glassRgb, hairlineColor.rgb, hm * hairlineColor.a);
+            glassRgb = mix(glassRgb, hairline.rgb, hm * hairline.a);
         }
     } else {
         // Live mode: directional specular rim glint and top-lit inner shadow.
@@ -350,7 +370,7 @@ void main()
         glassRgb *= 1.0 - innerShadow * shadowBand;
 
         float hairlineMask = 1.0 - smoothstep(0.0, 1.0, inward);
-        glassRgb = mix(glassRgb, hairlineColor.rgb, hairlineMask * hairlineColor.a * 0.65);
+        glassRgb = mix(glassRgb, hairline.rgb, hairlineMask * hairline.a * 0.65);
     }
 
     // Premultiplied alpha output for Qt Quick ShaderEffect
