@@ -377,10 +377,27 @@ def trash():
     return picture.resize((S, S), Image.LANCZOS)
 
 
-def settings():
-    """WaveOS's Settings artwork, the glossy gear tile kept in artwork/settings.png."""
-    with Image.open(os.path.join(HERE, "artwork", "settings.png")) as art:
-        return art.convert("RGBA").resize((S, S), Image.LANCZOS)
+@bg("#6d7280", "#353a45", radius=112)
+def settings(c):
+    cx = cy = 256
+    # gear teeth
+    teeth = []
+    n = 12
+    for i in range(n * 2):
+        a = math.pi * i / n - math.pi / 2
+        ro = 182 if i % 2 == 0 else 150
+        da = math.pi / (n * 2.7)
+        for s in (-da, da):
+            teeth.append((cx + math.cos(a + s) * ro, cy + math.sin(a + s) * ro))
+    c.poly(teeth, ("d", "#f4f6f9", "#9aa4b2"), shadow=(18, 0, 10, "#0a0e14", 0.45))
+    c.circle(cx, cy, 118, ("d", "#e6eaf0", "#8e99a8"), shadow=(8, 0, 4, "#10151c", 0.30))
+    c.circle(cx, cy, 74, ("d", "#3b424e", "#1b2028"))
+    c.circle(cx, cy, 30, ("d", "#e9edf2", "#aab3c0"))
+    # spokes highlights
+    for i in range(8):
+        a = math.pi * 2 * i / 8
+        c.line([(cx + math.cos(a) * 84, cy + math.sin(a) * 84),
+                (cx + math.cos(a) * 128, cy + math.sin(a) * 128)], (20, 24, 31, 210), 13)
 
 
 @bg("#ffffff", "#eef1f5", radius=112)
