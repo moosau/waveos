@@ -236,3 +236,4 @@ project.
 | `packages` | The GPU Liquid Glass shader kit (`WaveOS.Kit`), shared preferences and the fallback desktop shell |
 | `apps` | The glass optics gallery and the compact settings front-end |
 | `packaging` `docker` `docs` | Session and KWin packaging, development container, design notes |
+| `.github` | The GitHub Actions release workflow |
