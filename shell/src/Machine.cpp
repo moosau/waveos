@@ -22,6 +22,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QScreen>
 #include <QStandardPaths>
 
 #include <csignal>
@@ -96,18 +97,32 @@ QString wallpaperFile()
 bool brightAlongTop(const QString &file)
 {
     QImageReader reader(file);
-    reader.setScaledSize(judgedSize);
     const QImage picture = reader.read();
     if (picture.isNull()) {
         return false;
     }
+    // The desktop crops the picture to fill the screen, centred. Judge the part that is
+    // actually shown behind the bar, not the whole picture squashed into the sample size.
+    const QSize screen = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->geometry().size()
+                                                          : QSize(16, 10);
+    const qreal screenAspect = qreal(screen.width()) / qMax(1, screen.height());
+    const qreal pictureAspect = qreal(picture.width()) / qMax(1, picture.height());
+    QRect visible(0, 0, picture.width(), picture.height());
+    if (pictureAspect > screenAspect) {
+        const int width = qRound(picture.height() * screenAspect);
+        visible = QRect((picture.width() - width) / 2, 0, width, picture.height());
+    } else if (pictureAspect < screenAspect) {
+        const int height = qRound(picture.width() / screenAspect);
+        visible = QRect(0, (picture.height() - height) / 2, picture.width(), height);
+    }
+    const QImage shown = picture.copy(visible).scaled(judgedSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     qreal sum = 0;
     for (int y = 0; y < judgedRows; ++y) {
-        for (int x = 0; x < picture.width(); ++x) {
-            sum += qGray(picture.pixel(x, y)) / 255.0;
+        for (int x = 0; x < shown.width(); ++x) {
+            sum += qGray(shown.pixel(x, y)) / 255.0;
         }
     }
-    return sum / (judgedRows * picture.width()) > brightAbove;
+    return sum / (judgedRows * shown.width()) > brightAbove;
 }
 
 // What kind of output it is, for its sign in Control Center: by the bus it is on and the
