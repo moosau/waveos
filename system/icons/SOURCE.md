@@ -2,8 +2,7 @@
 
 Every picture in `kit/light` and `kit/dark` is original WaveOS artwork, drawn by
 `apps.py` beside this file and licensed GPL-3.0-or-later as part of WaveOS. The Settings
-icon, the Notes icon and the Spotlight/Apps icon are the project's glossy artwork, kept in
-`artwork/settings.png`, `artwork/notes.png` and `artwork/spotlight.png` and resized into
+icon is the project's glossy gear artwork, kept in `artwork/settings.png` and resized into
 both sets by `apps.py`. The other app icons carry WaveOS's rounded tiles with gradients,
 gloss, soft shadows and layered objects, keeping the richness of WaveOS's older app icons
 without using another vendor's artwork or icon data. `folder`, `downloads` and `trash` are pictures on nothing; `trash` is
