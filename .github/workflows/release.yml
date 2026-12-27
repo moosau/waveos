@@ -1,0 +1,125 @@
+# Runs the full WaveOS release pipeline (scripts/release.sh) from GitHub Actions.
+#
+# The pipeline builds and installs WaveOS in a VirtualBox VM, restarts it, and runs the
+# desktop test suites, so it needs a self-hosted Windows runner labelled `waveos-release`
+# with Git Bash, Python, OpenSSL, GitHub CLI, VirtualBox, the release VM, and the release
+# account's SSH key and known-hosts file already on the runner.
+#
+# Repository secrets:
+#   WAVEOS_RELEASE_SIGNING_KEY  PEM contents of the release signing key (kept outside the repo)
+#   WAVEOS_VM_PASSWORD          the release VM account's password
+#
+# Optional repository variables (defaults in brackets):
+#   WAVEOS_VM_NAME [TerraOS-Dev], WAVEOS_VM_PORT [2222], WAVEOS_VM_USER [waveos],
+#   WAVEOS_SSH_KEY [$HOME/.ssh/waveos_vm], WAVEOS_SSH_KNOWN_HOSTS [$HOME/.ssh/known_hosts_waveos]
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, for example 0.10.1"
+        required: true
+        type: string
+      notes:
+        description: "Release notes (use \\n for line breaks)"
+        required: true
+        type: string
+      review:
+        description: "Plain-English review summary of the high-risk changes"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: waveos-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: [self-hosted, Windows, waveos-release]
+    timeout-minutes: 360
+    steps:
+      - name: Check out main with full history
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          clean: true
+
+      - name: Commit as the WaveOS release account
+        shell: bash
+        run: |
+          git config user.name "moosau"
+          git config user.email "57060109+moosau@users.noreply.github.com"
+
+      - name: Write the notes and review outside the repository
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+          REVIEW: ${{ inputs.review }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "the version must be numbers separated by dots, as 0.10.1" >&2
+            exit 1
+          fi
+          dir="$(cygpath -u "$RUNNER_TEMP")/waveos-release-inputs"
+          rm -rf "$dir"
+          mkdir -p "$dir"
+          printf '%b\n' "$NOTES" > "$dir/notes.md"
+          {
+            printf 'Reviewed: %s\n\n' "$(git rev-parse HEAD)"
+            printf '## Summary\n\n%s\n' "$REVIEW"
+          } > "$dir/review.md"
+
+      - name: Install the release signing key outside the repository
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.WAVEOS_RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "repository secret WAVEOS_RELEASE_SIGNING_KEY is not set" >&2
+            exit 1
+          fi
+          dir="$(cygpath -u "$RUNNER_TEMP")/waveos-release-inputs"
+          key="$dir/release-signing.key"
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          chmod 600 "$key" 2> /dev/null || true
+          echo "WAVEOS_RELEASE_SIGNING_KEY_PATH=$key" >> "$GITHUB_ENV"
+
+      - name: Run the release pipeline
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAVEOS_VM_PASSWORD: ${{ secrets.WAVEOS_VM_PASSWORD }}
+          WAVEOS_VM_NAME: ${{ vars.WAVEOS_VM_NAME }}
+          WAVEOS_VM_PORT: ${{ vars.WAVEOS_VM_PORT }}
+          WAVEOS_VM_USER: ${{ vars.WAVEOS_VM_USER }}
+          WAVEOS_SSH_KEY: ${{ vars.WAVEOS_SSH_KEY }}
+          WAVEOS_SSH_KNOWN_HOSTS: ${{ vars.WAVEOS_SSH_KNOWN_HOSTS }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "${WAVEOS_VM_PASSWORD:-}" ]; then
+            echo "repository secret WAVEOS_VM_PASSWORD is not set" >&2
+            exit 1
+          fi
+          export WAVEOS_VM_NAME="${WAVEOS_VM_NAME:-TerraOS-Dev}"
+          export WAVEOS_VM_PORT="${WAVEOS_VM_PORT:-2222}"
+          export WAVEOS_VM_USER="${WAVEOS_VM_USER:-waveos}"
+          export WAVEOS_SSH_KEY="${WAVEOS_SSH_KEY:-$HOME/.ssh/waveos_vm}"
+          export WAVEOS_SSH_KNOWN_HOSTS="${WAVEOS_SSH_KNOWN_HOSTS:-$HOME/.ssh/known_hosts_waveos}"
+          export WAVEOS_VM_HOME="${WAVEOS_VM_HOME:-/home/$WAVEOS_VM_USER}"
+          dir="$(cygpath -u "$RUNNER_TEMP")/waveos-release-inputs"
+          export WAVEOS_RELEASE_SIGNING_KEY="$dir/release-signing.key"
+          bash scripts/release.sh "$VERSION" "$dir/notes.md" --reviewed "$dir/review.md"
+
+      - name: Remove the signing key and release inputs
+        if: always()
+        shell: bash
+        run: rm -rf "$(cygpath -u "$RUNNER_TEMP")/waveos-release-inputs" || true

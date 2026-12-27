@@ -53,6 +53,17 @@ Reviewed: <the commit it was read up to>
 
 It holds while nothing high-risk has changed after that commit.
 
+## Releasing from GitHub Actions
+
+`.github/workflows/release.yml` runs the same `scripts/release.sh` from a manual workflow
+dispatch (`Release` → *Run workflow*) with the version, release notes and review summary as
+inputs. The pipeline builds and tests inside the WaveOS VirtualBox VM, so it targets a
+self-hosted Windows runner labelled `waveos-release` with Git Bash, Python, OpenSSL, `gh`,
+VirtualBox and the release VM already set up. Add repository secrets
+`WAVEOS_RELEASE_SIGNING_KEY` (PEM contents of the signing key, kept outside the repo) and
+`WAVEOS_VM_PASSWORD`; VM name, port, user and SSH paths can be overridden with repository
+variables if they differ from the defaults in the workflow.
+
 ## Rules for Ubuntu's packages
 
 - A patched package is built with `build-patched.sh` and installed with `install-patched.sh`,
