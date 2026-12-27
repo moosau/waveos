@@ -87,18 +87,3 @@ contributors and licensed under GPL-3.0-or-later.
 - `packages/waveos-fallback-shell/assets/icons/`: original WaveOS artwork drawn for this
   project, licensed GPL-3.0-or-later.
 
-## Cutefish design references
-
-Parts of WaveOS.Design and WaveOS.Kit are adapted from Cutefish (Copyright 2026 Reion Wong,
-BSD-3-Clause; licence text in `shared/design/LICENSE-Cutefish-BSD-3-Clause.txt`):
-
-- `shared/design/shaders/liquid_glass.frag` and `packages/waveos-kit/shaders/liquid_glass.frag`:
-  the superellipse lens refraction, chromatic split, reflection rim, specular/sheen and
-  ambient-occlusion model is ported from Cutefish Compositor's `src/render/glass.h` and
-  `src/render/shaders/glass_fragment_shader.glsl`.
-- `shared/design/GlassShaderFace.qml` and `packages/waveos-kit/qml/GlassSurface.qml`: the
-  glass material parameters and presets follow Cutefish Compositor's shell materials.
-- `shared/design/Palette.qml`, `shared/design/Tokens.qml` and `shared/design/PushButton.qml`:
-  the semantic `cf*` colour tokens, theme measurements and neutral button recipe are ported
-  from Cutefish Toolkit's `src/ui/toolkit_colors.cpp`, `src/ui/theme.h` and `src/ui/button.cpp`.
-

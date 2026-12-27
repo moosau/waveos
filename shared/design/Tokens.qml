@@ -57,35 +57,6 @@ QtObject {
         return mediumMetrics
     }
 
-    // Cutefish theme measurements, ported from cutefish-toolkit/src/ui/theme.h
-    // (Copyright 2026 Reion Wong, BSD-3-Clause; see NOTICE).
-    readonly property real cfSmallRadius: 8
-    readonly property real cfMediumRadius: 10
-    readonly property real cfBigRadius: 12
-    readonly property real cfHugeRadius: 14
-    readonly property real cfWindowRadius: 14
-    readonly property real cfSmallSpacing: 6
-    readonly property real cfMediumSpacing: 9
-    readonly property real cfLargeSpacing: 12
-    readonly property real cfFontPointSize: 9
-    readonly property real cfFontSize: 12
-    readonly property real cfSmallFontSize: 9.33
-    readonly property var cfGlassPanel: ({
-        "blurSigma": 1.2, "bevel": 14, "depth": 16, "ior": 1.7, "profile": 2.5,
-        "displacement": 36, "chroma": 0.05, "lightAngle": 50, "shininess": 42,
-        "saturation": 1.0, "tintAlpha": 0.12
-    })
-    readonly property var cfGlassPopup: ({
-        "blurSigma": 4.0, "bevel": 14, "depth": 16, "ior": 1.7, "profile": 2.5,
-        "displacement": 36, "chroma": 0.03, "lightAngle": 50, "shininess": 42,
-        "saturation": 2.0, "tintAlpha": 0.6
-    })
-    readonly property var cfGlassTooltip: ({
-        "blurSigma": 4.0, "bevel": 8, "depth": 9, "ior": 1.7, "profile": 2.5,
-        "displacement": 12, "chroma": 0.03, "lightAngle": 50, "shininess": 42,
-        "saturation": 2.0, "tintAlpha": 0.6
-    })
-
     // Type. The kit's sizes and line heights, in the system's own font, Inter, at the
     // weight and spacing, and from 20 px in the display cut, that give the kit's type
     // its widths, heights and ink: measured on menus, Control Center, Settings and
