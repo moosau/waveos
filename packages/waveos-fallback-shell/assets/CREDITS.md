@@ -19,7 +19,7 @@ CC BY-SA 3.0 is not compatible with GPL-3.0-or-later for creating a single combi
 
 ## App icons
 
-All icon PNGs in `icons/` are the WaveOS system app icons from `system/icons/kit/light/` (the same pictures installed as `/usr/share/waveos/icons/light/`), copied under the fallback shell's names so it, compact Settings and the gallery show exactly WaveOS's own app artwork rather than a second icon set. They are original WaveOS artwork licensed GPL-3.0-or-later; see `NOTICE` and `system/icons/SOURCE.md`.
+All icon PNGs in `icons/` are scaled copies of the WaveOS system app icons from `system/icons/kit/light/` (the same pictures installed as `/usr/share/waveos/icons/light/`), kept under the fallback shell's names so it, compact Settings and the gallery show the same app artwork rather than a second icon set. They are original WaveOS artwork drawn by `system/icons/apps.py`, licensed GPL-3.0-or-later; see `system/icons/SOURCE.md`.
 
 | Fallback asset | WaveOS kit icon |
 |---|---|
