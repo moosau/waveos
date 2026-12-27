@@ -377,10 +377,15 @@ def trash():
     return picture.resize((S, S), Image.LANCZOS)
 
 
+def artwork(name):
+    """WaveOS's own artwork kept beside the generator, sized into the kit."""
+    with Image.open(os.path.join(HERE, "artwork", name)) as art:
+        return art.convert("RGBA").resize((S, S), Image.LANCZOS)
+
+
 def settings():
     """WaveOS's Settings artwork, the glossy gear tile kept in artwork/settings.png."""
-    with Image.open(os.path.join(HERE, "artwork", "settings.png")) as art:
-        return art.convert("RGBA").resize((S, S), Image.LANCZOS)
+    return artwork("settings.png")
 
 
 @bg("#ffffff", "#eef1f5", radius=112)
@@ -523,23 +528,9 @@ def music(c):
     c.ellipse(304, 318, 22, 17, "#ff8fa8")
 
 
-@bg("#ffffff", "#efe7d8", radius=112)
-def notes(c):
-    # yellow header
-    c.rrect(72, 48, 440, 462, 48, ("v", "#fffdf8", "#f0e9dc"), shadow=(20, 0, 14, "#4a3b20", 0.25))
-    c.rrect(72, 48, 440, 188, 48, ("v", "#ffd953", "#f3a400"))
-    c.rrect(72, 140, 440, 200, 0, ("#ffd147", "#f3a400"))
-    c.rrect(72, 188, 440, 204, 0, (0, 0, 0, 28))
-    # checklist lines
-    c.circle(140, 268, 22, ("#ffb21a", "#f08a00"))
-    c.line([(129, 268), (138, 278), (152, 258)], "#ffffff", 7)
-    c.rrect(178, 258, 392, 278, 10, "#c4c0b6")
-    for y in (322, 366, 410):
-        c.circle(140, y, 17, None)
-        c.circle(140, y, 17, "#d9d3c6", outline="#b9b2a4", outline_w=3)
-        c.rrect(178, y - 9, 392 if y != 366 else 330, y + 9, 9, "#cfc9bd")
-    # gloss top strip
-    c.rrect(86, 62, 426, 104, 26, (255, 255, 255, 55))
+def notes():
+    """WaveOS's Notes artwork kept in artwork/notes.png."""
+    return artwork("notes.png")
 
 
 @bg("#f8fafc", "#e5ecf4", radius=112)
@@ -768,23 +759,9 @@ def calculator(c):
                 c.text((x + bw / 2, y + bh / 2 - 1), lab, 28, txtcol, "sans")
 
 
-@bg("#e5e8ee", "#c4cad4", radius=112)
-def apps(c):
-    cols = [
-        ("#ff6b6b", "#d62839"), ("#ffb347", "#f08a00"), ("#ffe066", "#f2b900"),
-        ("#4dd47a", "#149a4a"), ("#56c8ff", "#0d7cdf"), ("#7c7cff", "#4338ca"),
-        ("#ff8fc7", "#db2777"), ("#b58cff", "#7c3aed"), ("#4fd1c5", "#0f8f85"),
-    ]
-    n = 0
-    for r in range(3):
-        for col in range(3):
-            x = 104 + col * 106
-            y = 104 + r * 106
-            col1, col2 = cols[n]
-            c.rrect(x, y, x + 84, y + 84, 23, ("v", col1, col2), shadow=(9, 0, 5, "#1a2430", 0.28),
-                    outline=(255, 255, 255, 100), outline_w=2)
-            c.rrect(x + 12, y + 10, x + 72, y + 28, 10, (255, 255, 255, 65))
-            n += 1
+def apps():
+    """WaveOS's Spotlight/Apps artwork kept in artwork/spotlight.png."""
+    return artwork("spotlight.png")
 
 
 @bg("#ff8a3d", "#ef5e00", radius=112)
