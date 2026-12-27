@@ -246,6 +246,67 @@ class Risk(unittest.TestCase):
             self.assertEqual(self.rate(path, text), "middle", path)
 
 
+class RiskBaseline(unittest.TestCase):
+    def repo(self):
+        where = Path(tempfile.mkdtemp(prefix="waveos-risk-baseline-"))
+        self.addCleanup(shutil.rmtree, where, ignore_errors=True)
+        (where / "scripts").mkdir(parents=True)
+        shutil.copy(HERE / "risk", where / "scripts" / "risk")
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.org",
+               "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.org"}
+        self.git(where, env, "init", "-q", "-b", "main")
+        return where, env
+
+    def git(self, where, env, *arguments):
+        answer = subprocess.run(["git", "-C", str(where), *arguments], capture_output=True, text=True, env=env)
+        self.assertEqual(answer.returncode, 0, answer.stderr)
+        return answer.stdout.strip()
+
+    def risk(self, where, env):
+        return subprocess.run([sys.executable, str(where / "scripts" / "risk")], capture_output=True, text=True, env=env)
+
+    def test_first_release_counts_the_whole_tree(self):
+        where, env = self.repo()
+        (where / "system").mkdir()
+        (where / "system" / "thing.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+        self.git(where, env, "add", "-A")
+        self.git(where, env, "commit", "-q", "-m", "First")
+        answer = self.risk(where, env)
+        self.assertEqual(answer.returncode, 3, answer.stdout + answer.stderr)
+        self.assertIn("system/thing.sh", answer.stdout)
+        self.assertIn("4b825dc642cb6eb9a060e54bf8d69288fbee4904", answer.stdout)
+
+    def test_a_release_tag_measures_from_that_tag(self):
+        where, env = self.repo()
+        (where / "system").mkdir()
+        (where / "system" / "old.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+        self.git(where, env, "add", "-A")
+        self.git(where, env, "commit", "-q", "-m", "First")
+        self.git(where, env, "tag", "v1.0.0")
+        (where / "notes.txt").write_text("later\n", encoding="utf-8")
+        self.git(where, env, "add", "-A")
+        self.git(where, env, "commit", "-q", "-m", "Later")
+        answer = self.risk(where, env)
+        self.assertEqual(answer.returncode, 0, answer.stdout + answer.stderr)
+        self.assertIn("1 files changed", answer.stdout)
+        self.assertNotIn("system/old.sh", answer.stdout)
+
+    def test_a_shallow_clone_is_refused(self):
+        where, env = self.repo()
+        (where / "notes.txt").write_text("hello\n", encoding="utf-8")
+        self.git(where, env, "add", "-A")
+        self.git(where, env, "commit", "-q", "-m", "First")
+        shallow = Path(tempfile.mkdtemp(prefix="waveos-risk-shallow-"))
+        self.addCleanup(shutil.rmtree, shallow, ignore_errors=True)
+        clone = subprocess.run(["git", "clone", "-q", "--depth", "1", where.as_uri(), str(shallow / "repo")],
+                               capture_output=True, text=True, env=env)
+        self.assertEqual(clone.returncode, 0, clone.stderr)
+        answer = self.risk(shallow / "repo", env)
+        self.assertEqual(answer.returncode, 2, answer.stdout + answer.stderr)
+        self.assertIn("shallow", answer.stderr)
+
+
 def piece(path, first, last):
     """The lines of a script from one that starts so to the next that is so."""
     lines = (HERE.parent / path).read_text(encoding="utf-8").splitlines()

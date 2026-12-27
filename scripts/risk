@@ -86,9 +86,9 @@ HARMLESS_CALL = re.compile(r"\b(Math\.\w+|Qt\.(rgba|hsla|darker|lighter|tint|alp
 ENTRY_WORDS = re.compile(r"^(Name|GenericName|Comment|Keywords)(\[\w+\])?=")
 
 
-def git(*arguments):
+def git(*arguments, input=None):
     answer = subprocess.run(["git", "-C", str(ROOT), "-c", "core.quotepath=off", *arguments],
-                            capture_output=True)
+                            capture_output=True, input=input)
     if answer.returncode:
         raise SystemExit2(answer.stderr.decode("utf-8", "replace").strip() or "git failed")
     return answer.stdout.decode("utf-8", "replace")
@@ -99,6 +99,13 @@ class SystemExit2(Exception):
 
 
 def last_release():
+    # A shallow clone cannot see earlier releases, so saying what changed would be a guess.
+    if git("rev-parse", "--is-shallow-repository").strip() == "true":
+        raise SystemExit2("this repository is shallow; fetch its full history before sorting changes")
+    # Before the first release in this history there is no tag to measure from: every file
+    # in the tree is new, so measure from the empty tree rather than skipping the root.
+    if not git("tag", "--merged", "HEAD", "--list", "v*").split():
+        return git("hash-object", "-t", "tree", "--stdin", input=b"").strip()
     return git("describe", "--tags", "--abbrev=0", "--match", "v*").strip()
 
 
@@ -225,8 +232,8 @@ def main():
     start = start or last_release()
     end = end or "HEAD"
     span = (start,) if options.worktree else (start, end)
-    for commit in span:
-        git("rev-parse", "--verify", "--quiet", commit + "^{commit}")
+    git("rev-parse", "--verify", "--quiet", start + "^{tree}")
+    git("rev-parse", "--verify", "--quiet", end + "^{commit}")
 
     changes = sort_changes(span)
     print(f"{len(changes)} files changed from {start} to {'the working tree' if options.worktree else end}")
