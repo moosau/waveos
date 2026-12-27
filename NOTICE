@@ -48,7 +48,8 @@ WaveOS contains patches and derived code for KDE software, under KDE's own licen
   from Feather under MIT; licence text in `shared/symbols/LICENSE-lucide.txt` and the
   mapping table in `shared/symbols/README.md`. Nine symbols are WaveOS's own drawings.
 - `system/icons/`: app tiles, folder and trash pictures, original WaveOS artwork drawn
-  by `apps.py` and licensed GPL-3.0-or-later.
+  by `apps.py` and licensed GPL-3.0-or-later; the Settings icon is the project's own
+  artwork kept in `system/icons/artwork/settings.png` under the same licence.
 
 ## Installer
 
