@@ -16,7 +16,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 S = 512          # logical size of an icon, in points
@@ -311,18 +311,70 @@ def downloads():
 
 
 def trash():
-    c = Canvas()
-    c.tile("#f1f3f6", "#c9d0d9", radius=112)
-    # body
-    c.poly([(142, 150), (370, 150), (344, 430), (168, 430)], ("v", "#f7f9fb", "#b3bcc8"),
-           shadow=(18, 0, 12, "#1b2530", 0.35), outline=(255, 255, 255, 150), outline_w=3)
-    # ribs
-    for x in (204, 256, 308):
-        c.line([(x, 188), (x + (256 - x) * 0.11, 398)], (255, 255, 255, 130), 9)
-    # lid
-    c.rrect(118, 118, 394, 174, 28, ("#ffffff", "#c2cad4"), shadow=(10, 0, 6, "#1b2530", 0.28))
-    c.rrect(214, 92, 298, 132, 18, ("#eef1f5", "#aab4c1"), shadow=(6, 0, 3, "#1b2530", 0.25))
-    return c.finish()
+    """WaveOS's plain trash can from the pre-macOS kit: a light can with lid,
+    handle and ribs, 512 x 512, on nothing."""
+    big = W * 2
+    unit = big / 1024
+
+    def gradient(first, last, top, bottom):
+        a, b = color(first), color(last)
+        rows = np.arange(big, dtype=np.float32) / unit
+        share = np.clip((rows - top) / (bottom - top), 0, 1)[:, None]
+        column = np.array(a[:3], dtype=np.float32) + (np.array(b[:3], dtype=np.float32) - np.array(a[:3], dtype=np.float32)) * share
+        strip = Image.fromarray(np.clip(column, 0, 255).astype(np.uint8)[:, None, :], "RGB")
+        return strip.resize((big, big))
+
+    def rectangle(left, top, right, bottom, radius):
+        mask = Image.new("L", (big, big), 0)
+        ImageDraw.Draw(mask).rounded_rectangle(
+            [left * unit, top * unit, right * unit - 1, bottom * unit - 1], radius * unit, fill=255)
+        return mask
+
+    def polygon_mask(points):
+        mask = Image.new("L", (big, big), 0)
+        ImageDraw.Draw(mask).polygon([(x * unit, y * unit) for x, y in points], fill=255)
+        return mask
+
+    def blurred(mask, radius):
+        return mask.filter(ImageFilter.GaussianBlur(radius * unit))
+
+    def rounded(mask, radius):
+        return blurred(mask, radius).point(lambda value: max(0, min(255, (value - 128) * 12 + 128)))
+
+    def lowered(mask, distance):
+        moved = Image.new("L", (big, big), 0)
+        moved.paste(mask, (0, round(distance * unit)))
+        return moved
+
+    def paint(picture, code, mask, share):
+        picture.paste(color(code)[:3], (0, 0, big, big), mask.point(lambda value: round(value * share)))
+
+    def lit(picture, mask, width, code, share):
+        paint(picture, code, ImageChops.subtract(mask, lowered(mask, width)), share)
+
+    look = {"body": ("#f6f8fb", "#bcc4cf"), "lid": ("#ffffff", "#cfd6e0"),
+            "handle": ("#dfe4eb", "#b8c0cc"), "line": "#6b7686"}
+    handle = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(handle).rounded_rectangle(
+        [392 * unit, 118 * unit, 632 * unit, 330 * unit], 112 * unit, outline=255, width=round(48 * unit))
+    body_outline = [(228, 286), (796, 286), (752, 842), (742, 892), (282, 892), (272, 842)]
+    body = rounded(polygon_mask(body_outline), 40)
+    lid = rectangle(168, 190, 856, 288, 44)
+
+    picture = gradient(*look["handle"], 110, 300)
+    picture.paste(gradient(*look["body"], 290, 900), (0, 0), body)
+    # The can's ribs, a shade darker on its front.
+    ribs = Image.new("L", (big, big), 0)
+    pen = ImageDraw.Draw(ribs)
+    for x in (404, 512, 620):
+        pen.rounded_rectangle([(x - 11) * unit, 420 * unit, (x + 11) * unit, 800 * unit], 11 * unit, fill=255)
+    paint(picture, look["line"], ImageChops.multiply(ribs, body), 0.16)
+    paint(picture, look["line"], ImageChops.subtract(body, lowered(body, 14)), 0.18)
+    picture.paste(gradient(*look["lid"], 190, 290), (0, 0), lid)
+    lit(picture, lid, 8, "#ffffff", 0.6)
+    alpha = ImageChops.lighter(ImageChops.lighter(handle, body), lid)
+    picture.putalpha(alpha)
+    return picture.resize((S, S), Image.LANCZOS)
 
 
 @bg("#6d7280", "#353a45", radius=112)
@@ -852,7 +904,7 @@ def generate(names, out_dir):
             print("unknown icon:", name, file=sys.stderr)
             continue
         im = fn()
-        # downloads/folder are transparent objects; everything else is a tile
+        # folder, downloads and trash are transparent objects; everything else is a tile
         for subset in ("light", "dark"):
             dst = os.path.join(out_dir, subset, name + ".png")
             im.save(dst, optimize=True)
