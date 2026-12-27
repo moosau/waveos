@@ -151,4 +151,94 @@ QtObject {
     readonly property color accent: chosenAccent.a > 0 ? chosenAccent : controlsTint
     readonly property color accentLabel: chosenAccent.a > 0 ? chosenAccent : accentsBlue
     readonly property color accentSoft: Qt.rgba(accent.r, accent.g, accent.b, dark ? 0.22 : 0.14)
+
+    // ---- Cutefish semantic tokens -------------------------------------------------------
+    // Ported from cutefish-toolkit/src/ui/toolkit_colors.cpp and theme.cpp
+    // (Copyright 2026 Reion Wong, BSD-3-Clause; see NOTICE).
+    function cfAlpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
+
+    readonly property color cfBackground: dark ? "#ff1c1c1d" : "#fff5f6fa"
+    readonly property color cfSecondBackground: dark ? "#ff2c2c2d" : "#ffffffff"
+    readonly property color cfAlternateBackground: dark ? "#ff3c3c3d" : "#fff2f4f5"
+    readonly property color cfText: dark ? "#ffffffff" : "#ff323238"
+    readonly property color cfDisabledText: dark ? "#ff888888" : "#ff64646e"
+    readonly property color cfHighlight: chosenAccent.a > 0 ? chosenAccent : "#ff1a76ff"
+    readonly property color cfHighlightedText: "#ffffffff"
+    readonly property color cfAccentBlue: "#ff1a76ff"
+    readonly property color cfAccentRed: "#ffff5c6d"
+    readonly property color cfAccentGreen: "#ff35bf56"
+    readonly property color cfAccentPurple: "#ff8266ff"
+    readonly property color cfAccentPink: "#ffca64ac"
+    readonly property color cfAccentOrange: "#fffea042"
+    readonly property color cfAccentGrey: "#ff4f596b"
+    readonly property var cfAccents: [cfAccentBlue, cfAccentRed, cfAccentGreen, cfAccentPurple,
+                                      cfAccentPink, cfAccentOrange, cfAccentGrey]
+    readonly property color cfDestructiveAction: dark ? "#ffff453a" : "#ffd92d20"
+    readonly property color cfSeparator: cfAlpha(cfDisabledText, dark ? 0.3 : 0.1)
+    readonly property color cfHeaderSeparator: cfAlpha(cfText, dark ? 0.12 : 0.08)
+    readonly property color cfItemPressed: cfAlpha(cfText, dark ? 0.05 : 0.1)
+    readonly property color cfTranslucentWindowBackground: cfAlpha(cfBackground, dark ? 0.85 : 0.8)
+    readonly property color cfTranslucentWindowBackgroundInactive: cfAlpha(cfBackground, dark ? 0.92 : 0.9)
+    readonly property color cfButtonBackground: cfAlternateBackground
+    readonly property color cfButtonBackgroundHovered: dark ? Qt.lighter(cfButtonBackground, 1.2) : Qt.darker(cfButtonBackground, 1.1)
+    readonly property color cfButtonBackgroundPressed: dark ? Qt.lighter(cfButtonBackground, 1.2) : Qt.darker(cfButtonBackground, 1.2)
+    readonly property color cfButtonFocusRing: cfAlpha(cfHighlight, 0.5)
+    readonly property color cfComboBoxBackground: cfAlternateBackground
+    readonly property color cfComboBoxBackgroundPressed: dark ? Qt.lighter(cfComboBoxBackground, 1.1) : Qt.darker(cfComboBoxBackground, 1.2)
+    readonly property color cfComboBoxFocusBorder: cfHighlight
+    readonly property color cfRowComboBoxHovered: cfAlpha(cfText, dark ? 0.08 : 0.06)
+    readonly property color cfRowComboBoxOpen: cfAlpha(cfText, dark ? 0.12 : 0.1)
+    readonly property color cfToggleBackground: cfSecondBackground
+    readonly property color cfToggleBackgroundChecked: cfHighlight
+    readonly property color cfToggleBorder: cfAlpha(cfText, dark ? 0.28 : 0.2)
+    readonly property color cfToggleBorderChecked: Qt.darker(cfHighlight, 1.12)
+    readonly property color cfToggleFocusRing: cfAlpha(cfHighlight, 0.35)
+    readonly property color cfCheckBoxInnerEdge: cfAlpha("#ffffff", 0.06)
+    readonly property color cfCheckBoxInnerEdgeChecked: cfAlpha("#ffffff", 0.18)
+    readonly property color cfToggleMark: cfHighlightedText
+    readonly property color cfSwitchTrack: cfAlpha(cfText, 0.2)
+    readonly property color cfSwitchTrackOn: cfHighlight
+    readonly property color cfSwitchHandle: "#ffffffff"
+    readonly property color cfSliderTrack: dark ? cfAlpha("#ffffff", 0.3) : cfAlpha("#000000", 0.1)
+    readonly property color cfSliderTrackFilled: cfHighlight
+    readonly property color cfSliderTickMark: dark ? cfAlpha("#ffffff", 0.55) : cfAlpha("#000000", 0.35)
+    readonly property color cfSliderHandle: "#ffffffff"
+    readonly property color cfSliderHandlePressed: "#fffafafa"
+    readonly property color cfSliderHandleBorder: cfAlpha("#000000", 0.04)
+    readonly property color cfSliderHandleShadow: cfAlpha("#000000", 0.1)
+    readonly property color cfSliderHandleShadowPressed: cfAlpha("#000000", 0.15)
+    readonly property color cfSegmentedControlTrack: dark ? cfAlpha("#ffffff", 0.06) : cfAlpha("#000000", 0.04)
+    readonly property color cfSegmentedControlPlate: dark ? Qt.lighter(cfSecondBackground, 2.0) : cfSecondBackground
+    readonly property color cfSegmentedControlPlateShadow: cfAlpha("#000000", dark ? 0.18 : 0.12)
+    readonly property color cfSegmentedControlTextPressed: cfAlpha(cfText, 0.5)
+    readonly property color cfSegmentedTabBackground: cfAlternateBackground
+    readonly property color cfSegmentedTabPlateShadow: dark ? cfAlpha("#000000", 0.11) : "transparent"
+    readonly property color cfScrollBarThumb: dark ? "#ff8e8e8e" : "#ff999999"
+    readonly property color cfScrollBarThumbDragging: dark ? "#ff777777" : "#ff808080"
+    readonly property color cfTextFieldPlaceholder: cfAlpha(cfText, 0.4)
+    readonly property color cfTextFieldFocusRing: cfAlpha(cfHighlight, 0.25)
+    readonly property color cfRoundButtonHovered: cfAlpha(cfText, dark ? 0.12 : 0.11)
+    readonly property color cfRoundButtonPressed: cfAlpha(cfText, dark ? 0.06 : 0.21)
+    readonly property color cfHeaderButtonTint: dark ? "#ffffffff" : "#ff323238"
+    readonly property color cfAlertBackground: dark ? "#ff343434" : cfSecondBackground
+    readonly property color cfAlertText: cfAlpha(dark ? "#ffffff" : "#000000", 0.847)
+    readonly property color cfDialogButtonBackground: cfAlpha(dark ? "#ffffff" : "#000000", 0.0756)
+    readonly property color cfDialogButtonBackgroundPressed: cfAlpha(dark ? "#ffffff" : "#000000", 0.165)
+    readonly property color cfDialogButtonProminentText: "#ffffffff"
+    readonly property color cfDialogButtonDestructiveText: "#ffffffff"
+    readonly property color cfDialogButtonDestructiveBackground: dark ? "#ffec544c" : "#ffeb4c46"
+    readonly property color cfDialogButtonFocusRing: cfAlpha(cfHighlight, 0.3)
+    readonly property color cfMenuHighlight: cfAlpha(cfHighlight, dark ? 0.82 : 0.9)
+    readonly property color cfMenuSeparator: dark ? cfAlpha("#ffffff", 0.14) : cfAlpha("#000000", 0.1)
+    readonly property color cfMenuDisabledText: cfAlpha(cfText, 0.4)
+    readonly property color cfMenuShortcutText: cfAlpha(cfText, 0.5)
+    readonly property color cfMenuArrow: dark ? cfText : cfDisabledText
+    readonly property color cfMenuArrowDisabled: dark ? cfMenuDisabledText : cfDisabledText
+    readonly property color cfMenuScrollIndicator: dark ? cfAlpha("#ffffff", 0.35) : cfAlpha("#000000", 0.25)
+    readonly property color cfWindowTabBarTrack: dark ? cfAlpha("#ffffff", 0.06) : cfAlpha("#000000", 0.045)
+    readonly property color cfWindowTabBarSelected: cfAlpha("#ffffff", dark ? 0.13 : 0.8)
+    readonly property color cfWindowTabBarSelectedEdge: dark ? "transparent" : "#0f000000"
+    readonly property color cfToolTipBackground: cfAlpha(cfSecondBackground, 0.95)
+    readonly property color cfToolTipShadow: cfAlpha("#000000", 0.15)
+    readonly property color cfToastShadow: cfAlpha("#000000", 0.14)
 }

@@ -64,8 +64,10 @@ T.Button {
                                         : (Tokens.dark ? 0.085 : 0.055)
     // WaveOS draws the label in the plain label colours, labelColor (85%) and, disabled,
     // tertiaryLabelColor (25%), not the kit's vibrant greys: measured as above.
-    readonly property string labelColor: ({ "labelsVibrantPrimary": "labelsPrimary",
-                                            "labelsVibrantTertiary": "labelsTertiary" })[look.label] ?? look.label
+    readonly property string labelColor: style === PushButton.Neutral
+                                         ? (!enabled ? "cfDisabledText" : "cfText")
+                                         : ({ "labelsVibrantPrimary": "labelsPrimary",
+                                              "labelsVibrantTertiary": "labelsTertiary" })[look.label] ?? look.label
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
                             implicitContentWidth + leftPadding + rightPadding)
@@ -149,18 +151,29 @@ T.Button {
 
         Bezel {
             anchors.fill: parent
-            radius: control.metrics.buttonRadius
-            layers: control.look.bezel
-            fillOpacity: control.fillOpacity
-            opacity: control.look.bezelOpacity
+            // Neutral buttons take Cutefish's filled alternate-background recipe.
+            radius: control.style === PushButton.Neutral ? Tokens.cfMediumRadius
+                                                         : control.metrics.buttonRadius
+            layers: control.style === PushButton.Neutral
+                    ? [[!control.enabled ? "cfButtonBackground"
+                        : control.down ? "cfButtonBackgroundPressed"
+                        : control.hovered ? "cfButtonBackgroundHovered"
+                        : "cfButtonBackground", 1]]
+                    : control.look.bezel
+            fillOpacity: control.style === PushButton.Neutral ? 1 : control.fillOpacity
+            opacity: control.style === PushButton.Neutral
+                     ? (control.enabled ? 1 : 0.45)
+                     : control.look.bezelOpacity
             colors: control.colors
         }
 
         FocusRing {
             anchors.fill: parent
             visible: control.focusRingVisible
-            radius: control.metrics.buttonRadius
-            color: control.colors.accent
+            radius: control.style === PushButton.Neutral ? Tokens.cfMediumRadius
+                                                         : control.metrics.buttonRadius
+            color: control.style === PushButton.Neutral ? control.colors.cfButtonFocusRing
+                                                        : control.colors.accent
         }
     }
 }

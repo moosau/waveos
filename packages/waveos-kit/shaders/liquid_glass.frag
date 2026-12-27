@@ -1,4 +1,7 @@
 #version 440
+// The superellipse lens, dispersion, reflection rim and ambient-occlusion model is
+// ported from Cutefish Compositor (Copyright 2026 Reion Wong, BSD-3-Clause; see NOTICE
+// and shared/design/LICENSE-Cutefish-BSD-3-Clause.txt).
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -8,26 +11,54 @@ layout(std140, binding = 0) uniform buf {
     float qt_Opacity;
     vec2 size;              // logical size in px
     float radius;           // corner radius in px
-    float smoothing;        // squircle superellipse factor (default ~0.73)
+    float smoothing;        // squircle superellipse factor (0.73 = continuous corners)
     float bevelHeight;      // curved refractive rim width in px
     float refraction;       // max inward UV displacement in px
     float dispersion;       // RGB chromatic dispersion offset in px
     float saturation;       // backdrop vibrancy multiplier
     float contrast;         // backdrop contrast multiplier
-    float specularStrength; // rim specular glint intensity
-    float rimWidth;         // core specular rim width in px
-    float innerShadow;      // top-lit inner bevel shadow strength
+    float specularStrength; // live-mode rim specular glint intensity
+    float rimWidth;         // core rim width in px
+    float innerShadow;      // live-mode top-lit inner bevel shadow strength
     float darkMode;         // 0.0 = Light, 1.0 = Dark
     float hasBackdrop;      // 1.0 = sample live backdrop texture, 0.0 = overlay-only
     float reducedTransp;    // 1.0 = solid opaque accessibility fallback
-    vec4 tintColor;         // RGBA glass tint
+    vec4 tintColor;         // RGBA glass tint / fill
     vec4 solidFallback;     // RGBA opaque fallback when reducedTransp == 1
-    vec4 hairlineColor;     // 1px outer hairline border
+    vec4 hairlineColor;     // 1px outer border
     vec2 lightDir;          // normalized directional light vector (default top-left)
-    float frost;            // milky frosted haze strength (0..1)
-    float grain;            // fine frosted micro-grain intensity
+    float frost;            // milky frosted haze strength (0..1, live mode)
+    float grain;            // fine frosted micro-grain intensity (live mode)
     float pixelRatio;       // device pixel ratio for crisp grain sizing
-    float blurRadius;       // informational: backdrop blur radius applied upstream
+    float blurRadius;       // backdrop blur radius in px (live mode)
+
+    // Authored face parameters (overlay mode), matching WaveOS.Design's glass face.
+    vec4 sheenColor;        // light running down from the top
+    float sheenReach;       // how far down the glass the sheen reaches (0..1)
+    vec4 rimBrightColor;    // rim colour where it catches the light
+    vec4 rimDimColor;       // rim colour on the far side
+    float rimOneSided;      // 1.0 = lit from the top left only
+    float innerWidth;       // fainter band just inside the rim
+    vec4 innerBrightColor;
+    vec4 innerDimColor;
+    vec4 innerShadowColor;  // shadow the raised top rim casts inside the glass
+    float innerShadowDepth;
+    vec4 innerGlowColor;    // light caught along the bottom and sides
+    float innerGlowDepth;
+    float useAuthoredRim;   // 1.0 = use authored face parameters
+
+    // Cutefish lens model: superellipse refraction, chromatic split, reflection rim, AO.
+    vec2 lensLight;         // xy of the light direction; z is 0.38 in the shader
+    float lensDepth;        // surface depth in px
+    float lensIor;          // index of refraction
+    float lensProfile;      // superellipse surface exponent
+    float lensChroma;       // red/blue split as a fraction of displacement
+    float lensShininess;    // specular exponent
+    float lensSheen;        // sheen strength
+    float lensAmbient;      // ambient occlusion strength
+    float lensAmbientRadius;// ambient occlusion radius in px
+    float lensRim;          // rim intensity (0..1)
+    float lensRimReflects;  // 1.0 = reflection rim
 };
 
 layout(binding = 1) uniform sampler2D backdropTex;
@@ -137,6 +168,30 @@ float squircleSDF(vec2 p, vec2 halfSize, float r, float smoothK, out vec2 outwar
     return gap;
 }
 
+// Cutefish's superellipse glass lens (cutefish-compositor glass_fragment_shader.glsl).
+float lensHeight(float sd, float band)
+{
+    float t = clamp(-sd / max(band, 1.0), 0.0, 1.0);
+    float n = max(lensProfile, 1.01);
+    return pow(max(1.0 - pow(1.0 - t, n), 0.0), 1.0 / n) * max(lensDepth, 0.0);
+}
+
+vec3 lensNormal(float sd, vec2 outward, float band)
+{
+    float slope = lensHeight(sd + 1.0, band) - lensHeight(sd, band);
+    float limit = max(lensDepth, 0.0) / max(band * 0.7, 1.0);
+    return normalize(vec3(-outward * clamp(slope, -limit, limit), 1.0));
+}
+
+vec2 lensOffset(float sd, vec2 outward, float band, float displacement, float minHalf)
+{
+    vec3 ray = refract(vec3(0.0, 0.0, -1.0), lensNormal(sd, outward, band), 1.0 / max(lensIor, 1.001));
+    if (length(ray) < 0.0001) {
+        return vec2(0.0);
+    }
+    return ray.xy / max(-ray.z, 0.45) * min(displacement, minHalf * 0.9);
+}
+
 vec3 adjustVibrancy(vec3 rgb, float sat, float con)
 {
     float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -153,9 +208,7 @@ float hash12(vec2 p)
 }
 
 // Frosted backdrop blur: centre-weighted, golden-angle disc of 12 texture taps
-// (plus the centre sample) in the glass surface's own pixel space. Sampling UVs
-// are clamped to the captured rect, which is harmless because the refracting
-// bevel also pulls its samples inward along the rim.
+// (plus the centre sample) in the glass surface's own pixel space.
 vec3 blurredBackdrop(vec2 uv, float radiusPx)
 {
     vec2 invSize = 1.0 / max(size, vec2(1.0));
@@ -170,8 +223,8 @@ vec3 blurredBackdrop(vec2 uv, float radiusPx)
     float wsum = 1.0;
     for (int i = 0; i < N; ++i) {
         float fi = float(i) + 0.5;
-        float rr = sqrt(fi / float(N)) * radiusPx;   // uniform-area disc
-        float a = fi * 2.39996323;                   // golden angle
+        float rr = sqrt(fi / float(N)) * radiusPx;
+        float a = fi * 2.39996323;
         vec2 off = vec2(cos(a), sin(a)) * rr * invSize;
         vec3 s = texture(backdropTex, clamp(cuv + off, vec2(0.002), vec2(0.998))).rgb;
         float w = 1.0 - 0.55 * (rr / radiusPx);
@@ -227,87 +280,172 @@ void main()
         return;
     }
 
-    // Curved quarter-circle bevel refraction profile
     float minHalf = min(halfSize.x, halfSize.y);
-    float bevel = min(bevelHeight, minHalf * 0.55);
-    float refractPx = min(refraction, minHalf * 0.9);
-
-    float across = 1.0 - clamp(inward / max(bevel, 0.001), 0.0, 1.0);
-    // Smooth spherical lens thickness derivative -> strong bend near outer edge, flat in center
-    float lensCurve = bevel > 0.001 ? (1.0 - sqrt(max(1.0 - across * across, 0.0))) : 0.0;
-    vec2 dispPx = -outward * (refractPx * lensCurve);
+    float band = clamp(bevelHeight > 0.0 ? bevelHeight : radius, 1.0, minHalf);
+    vec2 dispPx = lensOffset(d, outward, band, max(refraction, 0.0), minHalf);
 
     vec3 glassRgb = tint.rgb;
     float glassAlpha = tint.a;
 
     if (hasBackdrop > 0.5) {
         vec2 invSize = 1.0 / max(size, vec2(1.0));
-        vec2 baseUv = qt_TexCoord0 + dispPx * invSize;
-
-        // Frosted backdrop blur (radius driven by the Backdrop Blur control)
         float blurPx = clamp(blurRadius, 0.0, 96.0);
-
-        // Subtle chromatic dispersion along high-curvature bevel: blur each
-        // channel at its own slightly displaced sample point.
-        vec2 dispOffset = -outward * (dispersion * lensCurve) * invSize;
+        float split = clamp(lensChroma, 0.0, 1.0);
         vec3 refracted;
-        if (dispersion * lensCurve > 0.05) {
-            vec2 uvR = baseUv + dispOffset;
-            vec2 uvB = baseUv - dispOffset;
-            refracted = vec3(
-                blurredBackdrop(uvR, blurPx).r,
-                blurredBackdrop(baseUv, blurPx).g,
-                blurredBackdrop(uvB, blurPx).b
-            );
+        if (length(dispPx) > 0.001) {
+            vec2 uvG = qt_TexCoord0 + dispPx * invSize;
+            if (split > 0.001) {
+                vec2 uvR = qt_TexCoord0 + dispPx * (1.0 + split) * invSize;
+                vec2 uvB = qt_TexCoord0 + dispPx * (1.0 - split) * invSize;
+                refracted = vec3(
+                    blurredBackdrop(uvR, blurPx).r,
+                    blurredBackdrop(uvG, blurPx).g,
+                    blurredBackdrop(uvB, blurPx).b
+                );
+            } else {
+                refracted = blurredBackdrop(uvG, blurPx);
+            }
         } else {
-            refracted = blurredBackdrop(baseUv, blurPx);
+            refracted = blurredBackdrop(qt_TexCoord0, blurPx);
         }
 
         refracted = adjustVibrancy(refracted, saturation, contrast);
 
-        // Frost haze: milky light scatter that desaturates and lifts the
-        // backdrop, keeping the surface visibly frosted in both themes.
+        if (lensAmbient > 0.0) {
+            float occluded = 1.0 - smoothstep(0.0, max(lensAmbientRadius, 0.001), inward);
+            refracted *= 1.0 - occluded * clamp(lensAmbient, 0.0, 1.0);
+        }
+
         float frostAmt = clamp(frost, 0.0, 1.0);
         vec3 hazeColor = mix(vec3(1.0), vec3(0.78, 0.83, 0.94), darkMode);
         float hazeStrength = frostAmt * mix(0.24, 0.17, darkMode);
         refracted = mix(refracted, hazeColor, hazeStrength);
 
-        // Frosted micro-grain (1 device pixel hash, subtle sparkle/clouding)
         float grainNoise = hash12(floor(pos * max(pixelRatio, 0.5))) - 0.5;
         refracted += grainNoise * grain * 2.0;
 
-        // Blend glass body tint over refracted backdrop
         glassRgb = mix(refracted, tint.rgb, tint.a);
         glassAlpha = 1.0;
     }
 
-    // Directional specular rim glint + luminous bleed (top-left & bottom-right catch light)
-    vec2 L = normalize(lightDir);
-    float align = dot(outward, -L);
-    float primaryCatch = max(align, 0.0);
-    float secondaryCatch = max(-align, 0.0) * 0.45;
-    float directional = primaryCatch * primaryCatch + secondaryCatch * secondaryCatch;
+    if (useAuthoredRim > 0.5) {
+        // Overlay mode: the fill's top sheen.
+        if (sheen.a > 0.001 && sheenReach > 0.0) {
+            float t = clamp(pos.y / max(size.y * sheenReach, 1.0), 0.0, 1.0);
+            float sa = sheen.a * (1.0 - t);
+            glassRgb = mix(glassRgb, sheen.rgb, sa);
+            glassAlpha = sa + glassAlpha * (1.0 - sa);
+        }
 
-    float coreRim = 1.0 - smoothstep(0.0, max(rimWidth, 0.5), inward);
-    float rimBleed = (1.0 - smoothstep(0.0, max(rimWidth * 4.5, 2.0), inward)) * 0.24;
-    float glint = clamp(specularStrength * (0.28 + 0.72 * directional) * (coreRim + rimBleed), 0.0, 1.0);
+        // Direction of the rim relative to the light: cos^2 from the top left and bottom
+        // right (or the top left alone).
+        float t;
+        if (rimOneSided > 0.5) {
+            float c = max(0.0, dot(outward, vec2(-0.70710678, -0.70710678)));
+            t = c * c;
+        } else {
+            float c = (outward.x + outward.y) * 0.70710678;
+            t = c * c;
+        }
+        float bandAA = max(aa, 0.75);
 
-    vec3 glintColor = mix(vec3(1.0), vec3(0.86, 0.90, 0.98), darkMode);
-    if (hasBackdrop > 0.5) {
-        glassRgb = mix(glassRgb, glintColor, glint);
+        if (rimWidth > 0.0) {
+            float m = 1.0 - smoothstep(rimWidth - bandAA * 0.5, rimWidth + bandAA * 0.5, inward);
+            vec4 col = mix(rimDimColor, rimBrightColor, t);
+            float a = col.a * m;
+            glassRgb = mix(glassRgb, col.rgb, a);
+            glassAlpha = a + glassAlpha * (1.0 - a);
+        }
+        if (innerWidth > 0.0) {
+            float innerStart = rimWidth;
+            float innerEnd = rimWidth + innerWidth;
+            float m = smoothstep(innerStart - bandAA * 0.5, innerStart + bandAA * 0.5, inward)
+                    * (1.0 - smoothstep(innerEnd - bandAA * 0.5, innerEnd + bandAA * 0.5, inward));
+            vec4 col = mix(innerDimColor, innerBrightColor, t);
+            float a = col.a * m;
+            glassRgb = mix(glassRgb, col.rgb, a);
+            glassAlpha = a + glassAlpha * (1.0 - a);
+        }
+
+        if (innerShadowCol.a > 0.001 && innerShadowDepth > 0.0) {
+            float dd = inward - rimWidth;
+            if (dd > 0.0 && dd < innerShadowDepth) {
+                float deep = sin(3.14159265 * dd / innerShadowDepth);
+                float up = max(-outward.y, 0.0);
+                float a = innerShadowCol.a * deep * up * up;
+                glassRgb = mix(glassRgb, innerShadowCol.rgb, a);
+            }
+        }
+        if (innerGlowCol.a > 0.001 && innerGlowDepth > 0.0) {
+            float dd = inward - rimWidth;
+            if (dd > 0.0 && dd < innerGlowDepth) {
+                float near = exp(-2.0 * dd / innerGlowDepth);
+                float round = clamp(0.9 - 0.9 * outward.y, 0.0, 1.0);
+                float a = innerGlowCol.a * near * round;
+                glassRgb = mix(glassRgb, innerGlowCol.rgb, a);
+            }
+        }
+        if (hairline.a > 0.001) {
+            float hm = 1.0 - smoothstep(0.0, 1.0, inward);
+            glassRgb = mix(glassRgb, hairline.rgb, hm * hairline.a);
+        }
     } else {
-        glassRgb = mix(glassRgb, glintColor, glint);
-        glassAlpha = max(glassAlpha, glint * 0.85);
+        // Live mode: Cutefish's normal-driven specular, sheen and rim.
+        if (specularStrength > 0.0 || lensSheen > 0.0) {
+            vec3 normal = lensNormal(d, outward, band);
+            vec3 L = normalize(vec3(lensLight, 0.38));
+            vec3 reflected = reflect(-L, normal);
+            float specular = pow(max(reflected.z, 0.0), max(lensShininess, 1.0)) * max(specularStrength, 0.0);
+            float sheenLight = pow(max(dot(normal, L), 0.0), 1.65) * max(lensSheen, 0.0);
+            vec3 lit = vec3(specular + sheenLight);
+            glassRgb = glassRgb + lit - glassRgb * lit;
+            float peak = max(glassRgb.r, max(glassRgb.g, glassRgb.b));
+            if (peak > 1.0) {
+                glassRgb /= peak;
+            }
+        }
+        if (lensRim > 0.0) {
+            float intensity = clamp(lensRim, 0.0, 1.0);
+            float px = max(pixelRatio, 1.0);
+            bool reflects = lensRimReflects > 0.5;
+            float facing = outward.y * outward.y;
+            float lit = reflects ? facing * facing
+                                 : abs(outward.y) * mix(1.0, 0.35, 0.5 + 0.5 * outward.y);
+            float litWidth = max(0.75 * px, 1.0);
+            float shadeWidth = max(0.5 * px, 1.0);
+            float litStart = reflects ? shadeWidth * (1.0 - lit) : shadeWidth;
+            float rimLine = clamp(min(inward + 0.5, litStart + litWidth) - max(inward - 0.5, litStart), 0.0, 1.0);
+            float glow = exp(-max(inward - litStart - litWidth, 0.0) / (1.7 * px))
+                       * clamp(inward + 0.5 - litStart, 0.0, 1.0);
+            float luma = dot(glassRgb, vec3(0.2126, 0.7152, 0.0722));
+            float headroom = 1.0 - smoothstep(0.88, 1.0, luma);
+            glassRgb += intensity * lit * headroom * (reflects ? 0.11 : 0.075) * glow;
+            if (reflects) {
+                float mirrorWidth = max(1.25 * px, 1.5);
+                float mirror = clamp(min(inward + 0.5, litStart + mirrorWidth) - max(inward - 0.5, litStart), 0.0, 1.0);
+                float reflected = intensity * lit * mirror;
+                if (reflected > 0.0 && hasBackdrop > 0.5) {
+                    vec2 high = vec2(0.998);
+                    float across = min(2.0 * length(outward * halfSize) + 4.0 * px, 160.0 * px);
+                    vec3 far = texture(backdropTex, clamp(qt_TexCoord0 - outward * across / size, vec2(0.002), high)).rgb;
+                    far = max(mix(vec3(dot(far, vec3(0.2126, 0.7152, 0.0722))), far, 2.2), 0.0);
+                    glassRgb = mix(glassRgb, min(glassRgb + far, vec3(1.0)), reflected);
+                    float under = dot(texture(backdropTex, clamp(qt_TexCoord0, vec2(0.002), high)).rgb, vec3(0.2126, 0.7152, 0.0722));
+                    glassRgb = mix(glassRgb, min(glassRgb + 0.32 * (1.0 - under), vec3(1.0)), intensity * lit * rimLine);
+                }
+            } else {
+                glassRgb = 1.0 - (1.0 - glassRgb) * (1.0 - intensity * lit * 0.43 * rimLine);
+            }
+            float shade = (0.3 + 0.7 * outward.x * outward.x) * (1.0 - smoothstep(shadeWidth - 0.5, shadeWidth + 0.5, inward));
+            glassRgb = mix(glassRgb, glassRgb * (1.0 - 0.1 * intensity) - 0.05 * intensity, shade);
+            glassRgb = clamp(glassRgb, 0.0, 1.0);
+        }
+        float topFacing = max(dot(outward, vec2(0.0, -1.0)), 0.0);
+        float shadowBand = (1.0 - smoothstep(0.0, max(band * 0.85, 4.0), max(inward - rimWidth, 0.0))) * topFacing;
+        glassRgb *= 1.0 - innerShadow * shadowBand;
+        float hairlineMask = 1.0 - smoothstep(0.0, 1.0, inward);
+        glassRgb = mix(glassRgb, hairline.rgb, hairlineMask * hairline.a * 0.65);
     }
-
-    // Subtle inner bevel shadow directly beneath the top-lit rim
-    float topFacing = max(dot(outward, vec2(0.0, -1.0)), 0.0);
-    float shadowBand = (1.0 - smoothstep(0.0, max(bevel * 0.85, 4.0), max(inward - rimWidth, 0.0))) * topFacing;
-    glassRgb *= 1.0 - innerShadow * shadowBand;
-
-    // Subtle outer hairline to keep contrast over matching wallpapers
-    float hairlineMask = 1.0 - smoothstep(0.0, 1.0, inward);
-    glassRgb = mix(glassRgb, hairline.rgb, hairlineMask * hairline.a * 0.65);
 
     // Premultiplied alpha output for Qt Quick ShaderEffect
     float outAlpha = glassAlpha * coverage * qt_Opacity;

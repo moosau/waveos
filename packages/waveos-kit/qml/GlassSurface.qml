@@ -25,6 +25,18 @@ Item {
     property real blurMultiplier: 1.0
     property real specularMultiplier: 1.0
 
+    // Cutefish glass lens parameters (superellipse refraction, dispersion, rim, AO).
+    property real lensDepth: 16
+    property real lensIor: 1.7
+    property real lensProfile: 2.5
+    property real lightAngle: 50
+    property real lensShininess: 42
+    property real lensSheen: 0
+    property real lensAmbient: 0
+    property real lensAmbientRadius: 4
+    property real lensRim: 0.8
+    property bool lensReflects: false
+
     // Touch KitTokens.dark explicitly so the material spec re-evaluates on theme changes
     // (tints and shadows differ between Light and Dark).
     readonly property var _spec: {
@@ -152,6 +164,18 @@ Item {
         readonly property real grain: root._spec.grain
         readonly property real pixelRatio: Screen.devicePixelRatio
         readonly property real blurRadius: root._blurPx
+        readonly property real lensDepth: root.lensDepth
+        readonly property real lensIor: root.lensIor
+        readonly property real lensProfile: root.lensProfile
+        readonly property real lensChroma: Math.min(0.08, Math.max(0.0, root._spec.dispersion * 0.04))
+        readonly property real lensShininess: root.lensShininess
+        readonly property real lensSheen: root.lensSheen
+        readonly property real lensAmbient: root.lensAmbient
+        readonly property real lensAmbientRadius: root.lensAmbientRadius
+        readonly property real lensRim: root.lensRim
+        readonly property real lensRimReflects: root.lensReflects ? 1.0 : 0.0
+        readonly property vector2d lensLight: Qt.vector2d(Math.cos(root.lightAngle * Math.PI / 180),
+                                                          Math.sin(root.lightAngle * Math.PI / 180))
 
         fragmentShader: "qrc:/qt/qml/WaveOS/Kit/shaders/liquid_glass.frag.qsb"
     }

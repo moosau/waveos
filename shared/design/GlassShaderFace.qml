@@ -39,6 +39,31 @@ Item {
     property color innerGlow: "transparent"
     property real innerGlowDepth: 0
 
+    // Cutefish glass lens (ported from cutefish-toolkit / cutefish-compositor).
+    // The defaults are the shell panel material; popup glass uses blur 4, displacement
+    // 36, chroma 0.03, saturation 2.0 and tint alpha 0.6; tooltips use bevel 8, depth 9
+    // and displacement 12.
+    property real bevelHeight: 14
+    property real refraction: 36
+    property real dispersion: 0.6
+    property real saturation: 1
+    property real contrast: 1
+    property real specularStrength: 0
+    property real innerShadowStrength: 0
+    property real frost: 0.30
+    property real grain: 0.012
+    property real lensDepth: 16
+    property real lensIor: 1.7
+    property real lensProfile: 2.5
+    property real chroma: 0.05
+    property real lightAngle: 50
+    property real shininess: 42
+    property real sheenStrength: 0
+    property real ambientOcclusion: 0
+    property real ambientOcclusionRadius: 4
+    property real rimIntensity: 0
+    property bool rimReflects: false
+
     // When set, the shader also blurs/refracts this live item beneath the glass.
     property Item backdropSource: null
     property real blurRadius: 24
@@ -81,14 +106,14 @@ Item {
         readonly property vector2d size: Qt.vector2d(width, height)
         readonly property real radius: Math.min(root.radius, Math.min(width, height) / 2)
         readonly property real smoothing: root.smoothing
-        readonly property real bevelHeight: 14.0
-        readonly property real refraction: root.live ? 24.0 : 0.0
-        readonly property real dispersion: root.live ? 0.6 : 0.0
-        readonly property real saturation: 1.0
-        readonly property real contrast: 1.0
-        readonly property real specularStrength: 0.0
+        readonly property real bevelHeight: root.bevelHeight
+        readonly property real refraction: root.live ? root.refraction : 0.0
+        readonly property real dispersion: root.dispersion
+        readonly property real saturation: root.saturation
+        readonly property real contrast: root.contrast
+        readonly property real specularStrength: root.specularStrength
         readonly property real rimWidth: root.rimWidth
-        readonly property real innerShadow: 0.0
+        readonly property real innerShadow: root.innerShadowStrength
         readonly property real darkMode: 0.0
         readonly property real hasBackdrop: root.live ? 1.0 : 0.0
         readonly property real reducedTransp: 0.0
@@ -96,10 +121,22 @@ Item {
         readonly property color solidFallback: root.fill
         readonly property color hairlineColor: root.hairline
         readonly property vector2d lightDir: Qt.vector2d(-0.70710678, -0.70710678)
-        readonly property real frost: root.live ? 0.30 : 0.0
-        readonly property real grain: root.live ? 0.012 : 0.0
+        readonly property real frost: root.live ? root.frost : 0.0
+        readonly property real grain: root.live ? root.grain : 0.0
         readonly property real pixelRatio: Screen.devicePixelRatio
         readonly property real blurRadius: root.blurRadius
+        readonly property real lensDepth: root.lensDepth
+        readonly property real lensIor: root.lensIor
+        readonly property real lensProfile: root.lensProfile
+        readonly property real lensChroma: root.chroma
+        readonly property real lensShininess: root.shininess
+        readonly property real lensSheen: root.sheenStrength
+        readonly property real lensAmbient: root.ambientOcclusion
+        readonly property real lensAmbientRadius: root.ambientOcclusionRadius
+        readonly property real lensRim: root.rimIntensity
+        readonly property real lensRimReflects: root.rimReflects ? 1.0 : 0.0
+        readonly property vector2d lensLight: Qt.vector2d(Math.cos(root.lightAngle * Math.PI / 180),
+                                                          Math.sin(root.lightAngle * Math.PI / 180))
 
         // Authored GlassFace parameters, used when hasBackdrop == 0.
         readonly property color sheenColor: root.sheen
