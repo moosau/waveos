@@ -93,7 +93,7 @@ close_windows
 # is stopped while the scenes are taken. The pointer is moved first: the clock never jumps
 # under a desktop nobody has touched for a while.
 vm move 700x450 > /dev/null; vm move 720x450 > /dev/null
-ssh_vm 'sudo systemctl stop vboxadd-service; sudo timedatectl set-ntp false && sudo date -s "2026-11-25 09:41:00" > /dev/null'
+ssh_vm 'sudo systemctl stop vboxadd-service 2> /dev/null || true; sudo timedatectl set-ntp false && sudo date -s "2026-11-25 09:41:00" > /dev/null'
 # The system menu's badge is the Store's count of the updates pending in the archive,
 # which the machine's own updates change from one day to the next; seven is put in place
 # for the scenes, which were taken with seven, and the machine's own count given back
@@ -121,6 +121,9 @@ restore() {
     ssh_vm "kwriteconfig6 --file waveosdockrc --group General --key recents '$old_recents'" 2> /dev/null
     vm move 700x450 > /dev/null; vm move 720x450 > /dev/null
     ssh_vm "sudo timedatectl set-ntp true; sudo systemctl start vboxadd-service" 2> /dev/null
+    # Put the clock back to the host's at once; without guest additions there is no
+    # vboxadd-service to do it, and the next suite must not think the pinned hour is now.
+    ssh_vm "sudo date -u -s '@$(date -u +%s)' > /dev/null" 2> /dev/null || true
     in_session "systemctl --user start 'app-org.kde.discover.notifier@autostart.service'" 2> /dev/null || true
     if [ -n "$old_updates" ]; then
         ssh_vm "printf '%s\n' '$old_updates' > $updates_file" 2> /dev/null
