@@ -127,8 +127,9 @@ class Reading(unittest.TestCase):
         with Image.open(pictures / "desktop.png") as before, Image.open(pictures / "dock-minimized.png") as after:
             x, y = run.picture_in_dock(before, after)
             self.assertIsNone(run.picture_in_dock(before, before))
-        # The little picture of Settings there is from 895 to 941 across, 838 to 881 down.
-        self.assertTrue(900 < x < 936 and 842 < y < 876, (x, y))
+        # Settings is the third app in the default Dock, with Downloads and Trash past the
+        # divider; its minimized picture sits around x 812, centered vertically at 860.
+        self.assertTrue(798 < x < 830 and 842 < y < 876, (x, y))
 
     def test_only_its_own_folder(self):
         h = helper.Helper("1")
