@@ -202,23 +202,8 @@ if [ ! -f "$HOME/.config/waveos/widgets.json" ]; then
 fi
 
 # Dock: WaveOS's own Dock.qml, icon kit and defaults (shell/src/DockStore.cpp `kept`).
-# Files, Apps, then the original pinned apps — Browser (Firefox), Store, Photos, Calendar,
-# Notes, Calculator, Music, TextEdit, Clock, Terminal (Konsole), Preview, Weather, Settings
-# — and after the separator Downloads and the Trash. 50 px icons, 31% magnification.
-FIREFOX_ID="firefox_firefox.desktop"
-for d in /usr/local/share/applications /usr/share/applications /var/lib/snapd/desktop/applications; do
-    [ -f "$d/firefox_firefox.desktop" ] && FIREFOX_ID="firefox_firefox.desktop"
-done
-for d in /usr/local/share/applications /usr/share/applications; do
-    if [ ! -f "$d/firefox_firefox.desktop" ] && [ -f "$d/firefox.desktop" ]; then FIREFOX_ID="firefox.desktop"; fi
-done
-# WaveOS's Terminal is Konsole; fall back to the WaveOS Console app on minimal installs.
-TERMINAL_ID="org.kde.konsole.desktop"
-if [ ! -f /usr/share/applications/org.kde.konsole.desktop ] \
-   && [ ! -f /usr/local/share/applications/org.kde.konsole.desktop ]; then
-    TERMINAL_ID="org.waveos.Console.desktop"
-fi
-
+# Files, Apps and Settings, then after the separator Downloads and Trash. Every other app
+# is added by the account itself. 50 px icons, 31% magnification.
 if [ ! -f "$HOME/.config/waveosdockrc" ] || ! grep -q '^launchers=' "$HOME/.config/waveosdockrc"; then
     kwriteconfig6 --file waveosdockrc --group General --key iconSize 50
     kwriteconfig6 --file waveosdockrc --group General --key magnification 31
@@ -227,7 +212,7 @@ if [ ! -f "$HOME/.config/waveosdockrc" ] || ! grep -q '^launchers=' "$HOME/.conf
     kwriteconfig6 --file waveosdockrc --group General --key position bottom
     kwriteconfig6 --file waveosdockrc --group General --key autoHide false
     kwriteconfig6 --file waveosdockrc --group General --key launchers \
-"applications:${FIREFOX_ID},applications:org.waveos.Store.desktop,applications:org.waveos.Photos.desktop,applications:org.waveos.Calendar.desktop,applications:org.waveos.Notes.desktop,applications:org.waveos.Calculator.desktop,applications:org.waveos.Music.desktop,applications:org.waveos.TextEdit.desktop,applications:org.waveos.Clock.desktop,applications:${TERMINAL_ID},applications:org.waveos.Preview.desktop,applications:org.waveos.Weather.desktop,applications:waveos-settings.desktop"
+"applications:waveos-settings.desktop"
 fi
 
 kbuildsycoca6 --noincremental >/dev/null 2>&1 || true

@@ -400,10 +400,7 @@ void ShellBackend::loadApps()
         m_appsCache.append(entryToMap(e));
 
     static const QStringList pinnedOrder = {
-        QStringLiteral("waveos.files"), QStringLiteral("waveos.launchpad"), QStringLiteral("waveos.browser"),
-        QStringLiteral("waveos.photos"), QStringLiteral("waveos.calendar"), QStringLiteral("waveos.notes"),
-        QStringLiteral("waveos.calculator"), QStringLiteral("waveos.music"), QStringLiteral("waveos.textedit"),
-        QStringLiteral("waveos.store"), QStringLiteral("waveos.terminal"), QStringLiteral("waveos.gallery"),
+        QStringLiteral("waveos.files"), QStringLiteral("waveos.launchpad"),
         QStringLiteral("waveos.settings")
     };
     for (const QString &id : pinnedOrder) {
