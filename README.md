@@ -13,6 +13,16 @@ A desktop operating system with a look, a shell and apps of its own. It is built
 - [Licence](#licence)
 - [Where things are](#where-things-are)
 
+## Screenshots
+<img width="1280" height="800" alt="VirtualBox_TerraOS-Dev_27_12_2026_07_25_48" src="https://github.com/user-attachments/assets/85d770b3-4633-45a1-85f4-918faa831de9" />
+<img width="1280" height="800" alt="VirtualBox_TerraOS-Dev_27_12_2026_08_16_50" src="https://github.com/user-attachments/assets/f14a8424-4dcc-4ddb-b364-cb8d6b11da6d" />
+<img width="1280" height="800" alt="VirtualBox_TerraOS-Dev_27_12_2026_07_26_24" src="https://github.com/user-attachments/assets/3409bb29-f048-431c-b5c2-68f7075bc645" />
+<img width="1280" height="800" alt="VirtualBox_TerraOS-Dev_27_12_2026_07_26_58" src="https://github.com/user-attachments/assets/dab97b8c-1896-42df-bede-1c9d7921f8e6" />
+<img width="1280" height="800" alt="VirtualBox_TerraOS-Dev_27_12_2026_07_27_49" src="https://github.com/user-attachments/assets/4a80e8b3-6462-48aa-96cf-352b96fd5903" />
+<img width="1280" height="800" alt="VirtualBox_TerraOS-Dev_27_12_2026_07_28_18" src="https://github.com/user-attachments/assets/1abfba88-31be-4217-a221-940d160e7035" />
+<img width="1280" height="800" alt="VirtualBox_TerraOS-Dev_27_12_2026_07_28_52" src="https://github.com/user-attachments/assets/540df188-0ee0-4d0e-b540-34f8631c86f2" />
+<img width="1280" height="800" alt="VirtualBox_TerraOS-Dev_27_12_2026_07_29_10" src="https://github.com/user-attachments/assets/d3ae97c9-af36-45cd-b14c-b1486dab7a1a" />
+
 ## The desktop
 
 | Feature | What it does |
