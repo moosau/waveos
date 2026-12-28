@@ -63,7 +63,7 @@ class Copy(unittest.TestCase):
             # computer that number could be an account's; here the account's is made up (below).
             me = int(self.bash("id -u").stdout)
             change = lambda text: text.replace("-uid +999 -uid -60000", f"-uid +999 -uid -60000 ! -uid {me}")
-        (self.top / "leftovers.sh").write_text(change((REPO / "iso/leftovers.sh").read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+        (self.top / "leftovers.sh").write_text(change((REPO / "distribution/iso/leftovers.sh").read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
         return self.bash(f'{before}\nsh leftovers.sh "$PWD/root" "{REPO.as_posix()}" {accounts}')
 
     def found(self, **how):
@@ -109,7 +109,7 @@ class Leftovers(Copy):
             self.one(name)
         self.one("etc/iscsi/initiatorname.iscsi", "InitiatorName=iqn.2004-10.com.ubuntu:01:abc\n")
         self.write("etc/iscsi/initiatorname.iscsi", "GenerateName=yes\n")
-        login = (REPO / "login/sddm/login.conf").read_text(encoding="utf-8")
+        login = (REPO / "system/login/sddm/login.conf").read_text(encoding="utf-8")
         self.one("etc/sddm/login.conf", login + "\n[LoginScreen]\nmessage = Call Mia\n")
         self.write("etc/sddm/login.conf", login)
         clean = {"last-id": 2, "users": None, "device": {"brand": "generic", "model": "generic-classic"}}
@@ -121,7 +121,7 @@ class Leftovers(Copy):
         self.failed(self.look())
 
     def test_the_stores_state_is_cleaned(self):
-        text = (REPO / "iso/build.sh").read_text(encoding="utf-8")
+        text = (REPO / "distribution/iso/build.sh").read_text(encoding="utf-8")
         script = text[text.index("import json, os, sys"):]
         path = self.root / "state.json"
         path.write_text(json.dumps({"data": {"auth": {"users": [1], "macaroon-key": "k", "device": {"brand": "b", "serial": "s", "key-id": "i", "session-macaroon": "m"}}, "snaps": {"a": 1}}}))
@@ -144,7 +144,7 @@ class Leftovers(Copy):
         self.one("etc/wireguard/wg0.conf")
 
     def test_networks_are_taken_out(self):
-        text = (REPO / "iso/build.sh").read_text(encoding="utf-8")
+        text = (REPO / "distribution/iso/build.sh").read_text(encoding="utf-8")
         loop = text[text.index('for plan in "$root"/etc/netplan/*.yaml'):]
         self.write("etc/netplan/01-network-manager-all.yaml", self.PLAIN)
         for name, plan in self.PRIVATE.items():
@@ -163,8 +163,15 @@ class Leftovers(Copy):
         self.write("etc/thing/cert.pem", "-----BEGIN CERTIFICATE-----\n")
         self.assertEqual(self.found(), [])
 
+    def test_sddm_rule_requires_exact_contents(self):
+        policy = "etc/polkit-1/rules.d/50-waveos-face.rules"
+        ours = (REPO / "system/login/sddm/50-waveos-face.rules").read_text(encoding="utf-8")
+        self.write(policy, ours)
+        self.assertEqual(self.found(), [])
+        self.one(policy, ours + "// modified\n")
+
     def test_who_may_do_what(self):
-        ours = (REPO / "updater/50-waveos-update.rules").read_text(encoding="utf-8")
+        ours = (REPO / "system/updater/50-waveos-update.rules").read_text(encoding="utf-8")
         self.write("etc/polkit-1/rules.d/50-waveos-update.rules", ours)
         self.owned.append("usr/share/polkit-1/rules.d/50-default.rules")
         self.write("usr/share/polkit-1/rules.d/50-default.rules")
@@ -187,7 +194,7 @@ class Leftovers(Copy):
         self.assertIn(name, said)
 
     def test_the_kept_releases_are_made_roots(self):
-        text = (REPO / "iso/build.sh").read_text(encoding="utf-8")
+        text = (REPO / "distribution/iso/build.sh").read_text(encoding="utf-8")
         self.assertLess(text.index('chown -Rh root:root "$root/var/lib/waveos/bundles"'), text.index('sh "$here/leftovers.sh"'))
 
     def test_answers_that_name_a_disk(self):
@@ -197,7 +204,7 @@ class Leftovers(Copy):
         self.one("var/cache/debconf/config.dat", answers % "/dev/disk/by-id/ata-VBOX_HARDDISK-part1")
 
     def test_the_start_up_program_forgets_this_machines_disks_first(self):
-        text = (REPO / "iso/build.sh").read_text(encoding="utf-8")
+        text = (REPO / "distribution/iso/build.sh").read_text(encoding="utf-8")
         self.assertLess(text.index("\nforget_disks\n"), text.index("in_copy apt-get install -y $LIVE_PACKAGES"))
         self.assertGreater(text.rindex("\nforget_disks\n"), text.index("== the installer's step"))
         function = text[text.index("forget_disks() {"):]
@@ -242,7 +249,7 @@ class Stops(Copy):
     """What iso/build.sh makes of what leftovers.sh says."""
 
     def judge(self, said):
-        text = (REPO / "iso/build.sh").read_text(encoding="utf-8")
+        text = (REPO / "distribution/iso/build.sh").read_text(encoding="utf-8")
         part = text[text.index("# Looks, and goes on only"):text.index('echo "== packing the system"')]
         (self.top / "iso").mkdir(exist_ok=True)
         (self.top / "iso/leftovers.sh").write_text(said, newline="\n")
@@ -295,16 +302,49 @@ class SharedKey(Copy):
         self.assertIsNone(self.update("the image's", make="exit 1"))
 
     def test_an_image_has_none(self):
-        text = (REPO / "iso/build.sh").read_text(encoding="utf-8")
+        text = (REPO / "distribution/iso/build.sh").read_text(encoding="utf-8")
         self.assertNotIn("generate-default-snakeoil", text)
         self.assertLess(text.index('rm -f "$root/etc/ssl/private/ssl-cert-snakeoil.key"'), text.index('sh "$here/leftovers.sh"'))
+
+
+@unittest.skipUnless(os.name == "posix", "image builder runs on Linux")
+class ImageInputs(Copy):
+    def test_lock_detects_repository_tool_and_time_drift(self):
+        root = self.root
+        self.write("var/lib/apt/lists/archive_InRelease")
+        self.write("var/lib/apt/lists/archive_Packages.lz4")
+        self.write("etc/apt/sources.list.d/ubuntu.sources")
+        tools = self.top / "tools"
+        tools.mkdir()
+        for name in ("mksquashfs", "rsync"):
+            (tools / name).write_text("tool")
+            (tools / name).chmod(0o755)
+        script = REPO / "distribution/iso/inputs.sh"
+
+        def capture(epoch="1234567890"):
+            env = dict(os.environ, SOURCE_DATE_EPOCH=epoch, PATH=f"{tools}:/usr/bin:/bin")
+            return subprocess.run(["sh", str(script), str(root)], env=env, capture_output=True)
+
+        first = capture()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(first.stdout, capture().stdout)
+        self.assertNotEqual(first.stdout, capture("1234567891").stdout)
+        self.assertNotEqual(capture("-1").returncode, 0)
+        for path in [tools / "rsync", root / "etc/apt/sources.list.d/ubuntu.sources",
+                     root / "var/lib/apt/lists/archive_Packages.lz4", root / "var/lib/dpkg/status"]:
+            original = path.read_bytes()
+            path.write_bytes(b"changed")
+            self.assertNotEqual(first.stdout, capture().stdout)
+            path.write_bytes(original)
+        (root / "var/lib/apt/lists/archive_InRelease").unlink()
+        self.assertNotEqual(capture().returncode, 0)
 
 
 class WorkFolder(Copy):
     """That the build starts from nothing, and takes nothing away that is not its own."""
 
     def build(self, script, mounts=""):
-        text = (REPO / "iso/build.sh").read_text(encoding="utf-8")
+        text = (REPO / "distribution/iso/build.sh").read_text(encoding="utf-8")
         functions = text[text.index("# Whether nothing is mounted in"):text.index("# Its own folder, empty")]
         start = text[text.index("# Its own folder, empty"):text.index("# The copy needs the kernel's own")]
         (self.top / "mounts").write_text("".join(f"30 1 0:5 / {m} rw - x x rw\n" for m in mounts.split()), newline="\n")
@@ -335,7 +375,7 @@ class WorkFolder(Copy):
         self.assertEqual(answer.stdout, "disk\n")
 
     def test_every_removal_stays_on_its_disk(self):
-        text = (REPO / "iso/build.sh").read_text(encoding="utf-8")
+        text = (REPO / "distribution/iso/build.sh").read_text(encoding="utf-8")
         for line in text.splitlines():
             if "rm -rf" in line and ('"$layer"' in line or '"$work"' in line or line.rstrip().endswith('"$root"')):
                 self.fail(line)

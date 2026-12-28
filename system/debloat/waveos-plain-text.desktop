@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Nano
+NoDisplay=true
+TryExec=nano
+Exec=konsole -e nano -- %f
+Icon=utilities-terminal
+MimeType=text/plain;

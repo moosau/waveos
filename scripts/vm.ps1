@@ -31,21 +31,20 @@ $repo = Split-Path $PSScriptRoot -Parent
 $vbox = "$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe"
 $sshOpts = @('-i', $Key, '-o', "UserKnownHostsFile=$KnownHosts", '-o', 'BatchMode=yes')
 $target = "$User@127.0.0.1"
-# Everything in the repo that the VM builds from.
-# Every folder that has files of the repo's, those not added to Git yet among them, and none
-# that Git is told to ignore: a list written out by hand left each new app out of the VM, and
-# so out of the release built there, and every folder there is put scratch pictures in it.
-$synced = @(git -C $repo ls-files --cached --others --exclude-standard | Where-Object { $_ -match '/' } |
-    ForEach-Object { ($_ -split '/')[0].Trim('"') } | Sort-Object -Unique | Where-Object { Test-Path (Join-Path $repo $_) })
-# And the top-level procedures.
-$syncedFiles = @('VERSION', 'install.sh', 'apply.sh', 'README.md')
-
 function Invoke-Vm([string]$Script) {
     ssh @sshOpts -p $Port $target $Script
     if ($LASTEXITCODE -ne 0) { throw "VM command failed with exit code $LASTEXITCODE" }
 }
 
 function Sync-Source {
+    # Everything in the repo that the VM builds from.
+    # Every folder that has files of the repo's, those not added to Git yet among them, and none
+    # that Git is told to ignore: a list written out by hand left each new app out of the VM, and
+    # so out of the release built there, and every folder there is put scratch pictures in it.
+    $synced = @(git -C $repo ls-files --cached --others --exclude-standard | Where-Object { $_ -match '/' } |
+        ForEach-Object { ($_ -split '/')[0].Trim('"') } | Sort-Object -Unique | Where-Object { Test-Path (Join-Path $repo $_) })
+    # And the top-level procedures.
+    $syncedFiles = @('VERSION', 'CMakeLists.txt', 'CMakePresets.json', 'install.sh', 'apply.sh', 'README.md')
     # All of the copy there goes first, so that a folder taken out of the repo goes too.
     Invoke-Vm "rm -rf ~/waveos-desktop && mkdir -p ~/waveos-desktop"
     $items = ($synced + $syncedFiles) | ForEach-Object { Join-Path $repo $_ }

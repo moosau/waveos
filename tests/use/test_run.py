@@ -80,6 +80,19 @@ def carry_out(tasks, machine, **changed):
 
 
 class Reading(unittest.TestCase):
+    def test_desktop_environment_uses_the_session_bus_owner(self):
+        env = mock.mock_open(read_data=b"WAYLAND_DISPLAY=wayland-0\0")
+        with mock.patch("builtins.open", env), mock.patch.object(subprocess, "run") as call:
+            call.return_value = subprocess.CompletedProcess([], 0, stdout="u 2048\n")
+            self.assertEqual(helper.Helper.environment_of("org.kde.plasmashell"),
+                             {"WAYLAND_DISPLAY": "wayland-0"})
+            self.assertIn("GetConnectionUnixProcessID", call.call_args.args[0])
+            env.assert_called_once_with("/proc/2048/environ", "rb")
+            call.return_value = subprocess.CompletedProcess([], 1, stdout="")
+            with self.assertRaises(RuntimeError):
+                helper.Helper.environment_of("org.kde.plasmashell")
+
+
     MENU = (0, {}, [(1, {"label": "_File"}, [(2, {"label": "New _Folder"}, []), (3, {"type": "separator"}, []),
                                              (4, {"label": "Go to Folder…", "enabled": False}, []), (5, {"label": "Hidden", "visible": False}, []),
                                              (6, {"label": "Sort By"}, [(7, {"label": "Name", "toggle-state": 1}, [])])]),
@@ -110,8 +123,8 @@ class Reading(unittest.TestCase):
         self.assertEqual(set(run.silence(1)[44:]), {0})
 
     def test_crashes(self):
-        rows = '[{"time": 2000000000, "pid": 7, "sig": 11, "exe": "/usr/bin/waveos-notes"}, {"time": 5000000, "pid": 3, "sig": 6, "exe": "/usr/bin/old"}]'
-        self.assertEqual(helper.crash_lines(rows, 100), [{"program": "waveos-notes", "signal": 11, "pid": 7}])
+        rows = '[{"time": 2000000000, "pid": 7, "sig": 11, "exe": "/usr/bin/waveos-calculator"}, {"time": 5000000, "pid": 3, "sig": 6, "exe": "/usr/bin/old"}]'
+        self.assertEqual(helper.crash_lines(rows, 100), [{"program": "waveos-calculator", "signal": 11, "pid": 7}])
         self.assertEqual(helper.crash_lines("No coredumps found.", 0), [])
 
     def test_interface_errors(self):
@@ -150,28 +163,46 @@ class CarryingOut(unittest.TestCase):
             t.need("a printer", lambda: False)
 
         def passes(t):
-            t.start("notes").close()
+            t.start("calculator").close()
         results, _, said = carry_out({"a.fails": fails, "b.needs": needs, "c.passes": passes}, Pretend())
         self.assertEqual([r["outcome"] for r in results], ["FAILED", "skipped", "passed"])
         self.assertIn("the sky is green", said)
 
     def test_what_died_is_noted(self):
-        machine = Pretend({"died": [{"program": "waveos-notes", "signal": 11, "pid": 7}]})
+        machine = Pretend({"died": [{"program": "waveos-calculator", "signal": 11, "pid": 7}]})
         results, died, said = carry_out({"a.x": lambda t: None, "a.y": lambda t: None}, machine)
         self.assertEqual(len(died), 1)
         self.assertEqual([len(r["notes"]) for r in results], [1, 0])
-        self.assertIn("waveos-notes died", said)
+        self.assertIn("waveos-calculator died", said)
 
     def test_no_key_goes_to_the_users_window(self):
         machine = Pretend()
         machine.active_is_mine = False
-        results, _, _ = carry_out({"a.types": lambda t: t.start("notes").type("mine")}, machine)
+        results, _, _ = carry_out({"a.types": lambda t: t.start("calculator").type("mine")}, machine)
         self.assertEqual(results[0]["outcome"], "FAILED")
         self.assertEqual([s for s in machine.sent if s[0] in ("type", "keys")], [])
 
+    def test_logout_preserves_results_and_stops_input(self):
+        machine = Pretend()
+        def missing(*args):
+            raise run.Failed("NameHasNoOwner")
+        def logout(t):
+            machine.answers["call"] = missing
+            raise run.Failed("window gone")
+        tasks = {"a.done": lambda t: None, "b.logout": logout, "c.input": lambda t: self.fail()}
+        results, _, _ = carry_out(tasks, machine)
+        self.assertEqual([row["task"] for row in results], ["a.done", "b.logout", "shell.alive"])
+        self.assertIn("NameHasNoOwner", results[-1]["why"])
+
     def test_a_desktop_that_started_again_is_a_failure(self):
-        answers = iter(["10 11 12", "10 11 99"])
-        machine = Pretend({"run": lambda command: {"out": next(answers), "code": 0, "err": ""}})
+        answers = iter([10, 11, 12, 10, 11, 99])
+
+        def owner(*args):
+            self.assertEqual(args[3], "GetConnectionUnixProcessID")
+            self.assertTrue(args[-1])
+            return [next(answers)]
+
+        machine = Pretend({"call": owner})
         results, _, _ = carry_out({"a.x": lambda t: None}, machine)
         self.assertEqual(results[-1]["task"], "shell.alive")
 
@@ -195,17 +226,17 @@ class CarryingOut(unittest.TestCase):
             self.assertEqual(self.outcome(task, "Calculator", *shown)[0], "FAILED", shown)
 
     def test_words_that_are_not_there_fail(self):
-        task = lambda t: t.see(t.start("notes"), "Groceries")
+        task = lambda t: t.see(t.start("calculator"), "Groceries")
         self.assertEqual(self.outcome(task, "My groceries for Friday")[0], "passed")
         self.assertEqual(self.outcome(task, "Something else")[0], "FAILED")
         self.assertEqual(self.outcome(task)[0], "FAILED")
 
     def test_only_a_task_that_says_why_leaves_words_for_the_eye(self):
-        task = lambda t: t.see(t.start("notes"), "Groceries", by_eye="it is a picture")
+        task = lambda t: t.see(t.start("calculator"), "Groceries", by_eye="it is a picture")
         self.assertEqual(self.outcome(task, "Groceries")[0], "passed")
         outcome, said = self.outcome(task, "Something else")
         self.assertEqual(outcome, "in part")
-        self.assertIn("look yourself whether notes shows 'Groceries': it is a picture", said)
+        self.assertIn("look yourself whether calculator shows 'Groceries': it is a picture", said)
 
     def test_the_password_is_never_said(self):
         locked = iter([True, True] + [False] * 9)
@@ -223,6 +254,14 @@ class CarryingOut(unittest.TestCase):
 
 class Agreeing(unittest.TestCase):
     """The tasks with their lists, and with the apps."""
+
+    def test_registry_coverage(self):
+        registry = (run.REPO / "core/components.tsv").read_text().splitlines()
+        expected = {line.split()[0] for line in registry}
+        self.assertEqual(expected, set(run.APPS))
+        for name in expected:
+            self.assertEqual(run.APPS[name][0][0], "waveos-" + name)
+            self.assertIn(name + ".open", run.TASKS)
 
     def test_every_task_can_be_carried_out(self):
         """Each task all the way through, its checks looked at once and taken as so: a name
@@ -251,9 +290,9 @@ class Agreeing(unittest.TestCase):
                 function(run.Task(Listening(), name, options()))
         self.assertGreater(len(wanted), 50)
         for app, path in sorted(wanted):
-            text = (run.REPO / QML.get(app, app) / "qml/AppMenuBar.qml").read_text(encoding="utf-8")
+            text = (run.REPO / "apps" / QML.get(app, app) / "qml/AppMenuBar.qml").read_text(encoding="utf-8")
             if app == "settings" and path[0] == "View":
-                text += (run.REPO / "settings/qml/Main.qml").read_text(encoding="utf-8")
+                text += (run.REPO / "apps/settings/qml/Main.qml").read_text(encoding="utf-8")
             for label in path:
                 pattern = label[2:-1] if label.startswith("/^") else re.escape(label)
                 self.assertRegex(text, rf'"{pattern}', f"{app}: {' > '.join(path)}")

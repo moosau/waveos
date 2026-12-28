@@ -48,13 +48,6 @@ org.kde.spectacle.desktop
 # Print and a handful of Meta keys, which then reached Spectacle instead of WaveOS's own.
 KEYLESS="org.kde.spectacle.desktop"
 
-# The disc's own "Install WaveOS", which stayed on computers installed from a disc up to 0.9.87
-# though the installer itself was gone. This one file, and only while it is WaveOS's.
-left="$packaged/kubuntu-calamares.desktop"
-if [ -f "$left" ] && grep -qx 'Name=Install WaveOS' "$left" && ! command -v calamares > /dev/null; then
-    rm -f "$left"
-fi
-
 install -d "$overrides"
 for entry in $HIDDEN; do
     [ -f "$packaged/$entry" ] || continue

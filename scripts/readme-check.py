@@ -43,11 +43,11 @@ def entry_name(file):
 
 
 folders = {line.split("/")[0] for line in subprocess.run(
-    ["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True, check=True).stdout.splitlines() if "/" in line}
+    ["git", "-C", str(ROOT), "ls-files", "-co", "--exclude-standard"], capture_output=True, text=True, check=True).stdout.splitlines() if "/" in line and (ROOT / line).is_file()}
 folders = {folder for folder in folders if (ROOT / folder).is_dir()}
 
 # The apps: a folder of its own with a launcher entry that is shown.
-own = {name for folder in folders for file in (ROOT / folder).glob("*.desktop") if (name := entry_name(file))}
+own = {name for file in (ROOT / "apps").glob("*/*.desktop") if (name := entry_name(file))}
 renamed = re.search(r"^NATIVE_NAMES = \{(.*?)^\}", (ROOT / "system/icons/waveos-app-icons").read_text(encoding="utf-8"), re.M | re.S)
 others = set(re.findall(r'^\s*"[^"]+\.desktop": "([^"]+)"', renamed.group(1), re.M)) if renamed else set()
 if not others:
@@ -75,7 +75,7 @@ if not said or int(said.group(1)) != len(scenes):
 # The folders, and every path that is named.
 named = {name for row in re.findall(r"^\| (`.*?) \|", section("Where things are"), re.M) for name in re.findall(r"`([^`]+)`", row)}
 differ("the folder", named, folders, "the repository")
-for path in set(re.findall(r"\b((?:scripts|tests|iso|shared)/[\w./-]*\w)", README)):
+for path in set(re.findall(r"\b((?:scripts|tests|iso|framework|core|distribution|experiments)/[\w./-]*\w)", README)):
     if not (ROOT / path).exists():
         wrong.append(f"the README names {path}, which there is not")
 

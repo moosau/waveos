@@ -26,6 +26,9 @@
 # edited in this folder meanwhile, new files included: it stops if anything was, and what it
 # pushes and tags is the very commit it built (scripts/release-guard.sh).
 set -euo pipefail
+if ! command -v python >/dev/null; then
+    python() { python3 "$@"; }
+fi
 version=${1:?the version, as 0.4.0}
 notes=${2:?a file with the release notes}
 [[ "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "the version must be numbers separated by dots, as 0.4.0" >&2; exit 1; }
@@ -152,6 +155,7 @@ if [ -z "$now" ] || [ "$now" = "$boot" ]; then echo "the VM did not restart" >&2
 wait_ssh
 together \
     "installed whole" 'ssh_vm "sudo /usr/libexec/waveos-health /var/lib/waveos/bundles/$version/build"' \
+    "native checks" 'ssh_vm "sh ~/waveos-desktop/tools/build/test-native.sh"' \
     "what the programs work out" 'ssh_vm "sh ~/waveos-desktop/scripts/tests.sh"' \
     || { echo "nothing was published" >&2; exit 1; }
 

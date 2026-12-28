@@ -1,0 +1,30 @@
+name: Checks
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install Pillow
+      - run: python3 scripts/readme-check.py
+      - run: python3 scripts/design-check.py
+      - run: python3 -B scripts/test_release.py
+      - run: python3 tests/use/test_run.py
+      - run: git ls-files -z '*.sh' | xargs -0 -n 1 bash -n
+      - run: cmake --preset desktop && cmake --build --preset desktop --target help
+  desktop-tests:
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake extra-cmake-modules tzdata fonts-dejavu-core qt6-base-dev qt6-declarative-dev qt6-pdf-dev libqpdf30 poppler-utils libkf6config-dev dbus-daemon gnome-keyring qml-qt6 qml6-module-qtquick qml6-module-qtqml qml6-module-qtqml-models qml6-module-qtqml-workerscript
+          sh scripts/tests.sh
+          sh tools/build/test-native.sh

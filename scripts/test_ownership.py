@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-TOOL = (HERE.parent / "updater" / "waveos-own-releases").read_text(encoding="utf-8")
+TOOL = (HERE.parent / "system/updater" / "waveos-own-releases").read_text(encoding="utf-8")
 
 
 def bash():
@@ -214,7 +214,7 @@ class WhoAsks(unittest.TestCase):
         self.assertLess(text.index("updater/waveos-own-releases"), text.index("for stage in "))
 
     def run_piece(self, tool, call):
-        text = self.read("updater/waveos-update")
+        text = self.read("system/updater/waveos-update")
         function = text[text.index("install_release() {"):]
         function = function[:function.index("\n}\n") + 3]
         with tempfile.TemporaryDirectory() as folder:

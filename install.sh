@@ -16,13 +16,23 @@
 set -eu
 repo=$(cd "$(dirname "$0")" && pwd)
 
+registry="$repo/core/components.tsv"
+apps=$(awk '
+    NF != 2 || $1 !~ /^[a-z]+$/ || $2 != ("apps/" $1) || seen[$1]++ { exit 1 }
+    { names = names sep $1; sep = " " }
+    END { if (!NR) exit 1; print names }
+' "$registry") || { echo "invalid application registry" >&2; exit 1; }
+STAGES="dependencies login windows widgets design $apps shell setup dock desktop screens system"
+if [ "${1:-}" = --list-stages ]; then
+    printf '%s\n' $STAGES
+    exit 0
+fi
+
 # Who builds: nothing is compiled as root.
 builder=${SUDO_USER:-$(stat -c %U "$repo")}
 home=$(getent passwd "$builder" | cut -d: -f6)
 build_dir=${WAVEOS_BUILD_DIR:-$home/waveos-build}
 prebuilt=${WAVEOS_PREBUILT:-}
-
-STAGES="dependencies login windows widgets design calculator files textedit preview store activitymonitor console diskutility systeminformation clock notes stickies passwords calendar contacts reminders photos music weather fontbook dictionary voicememos settings shell setup dock desktop screens system"
 
 # The Ubuntu source packages this repo changes; their build dependencies are needed.
 PATCHED_SOURCES="sddm kscreenlocker breeze kf6-kwidgetsaddons kf6-kcoreaddons systemsettings"
@@ -127,37 +137,37 @@ needed() {
 
 # The login screen and the lock screen: one interface, built into both programs.
 login() {
-    as_builder sh "$repo/login/sddm/build.sh"
-    sh "$repo/login/sddm/install.sh" "$build_dir/sddm"
-    as_builder sh "$repo/login/kscreenlocker/build.sh"
-    sh "$repo/login/kscreenlocker/install.sh" "$build_dir/kscreenlocker"
-    sh "$repo/login/wallpaper/install.sh"
+    as_builder sh "$repo/system/login/sddm/build.sh"
+    sh "$repo/system/login/sddm/install.sh" "$build_dir/sddm"
+    as_builder sh "$repo/system/login/kscreenlocker/build.sh"
+    sh "$repo/system/login/kscreenlocker/install.sh" "$build_dir/kscreenlocker"
+    sh "$repo/system/login/wallpaper/install.sh"
 }
 
 # The frame around every window.
 windows() {
-    as_builder sh "$repo/windows/build.sh"
-    sh "$repo/windows/install.sh" "$build_dir/decoration"
+    as_builder sh "$repo/compositor/build.sh"
+    sh "$repo/compositor/install.sh" "$build_dir/decoration"
 }
 
 # What is drawn inside windows: controls, menus, alerts, and Settings; and a mend to a
 # library under all of KDE's programs.
 widgets() {
     for component in breeze:breeze-package kwidgetsaddons:kwidgetsaddons kcoreaddons:kcoreaddons systemsettings:systemsettings; do
-        as_builder sh "$repo/widgets/${component%%:*}/build.sh"
-        sh "$repo/widgets/${component%%:*}/install.sh" "$build_dir/${component##*:}"
+        as_builder sh "$repo/distribution/patches/${component%%:*}/build.sh"
+        sh "$repo/distribution/patches/${component%%:*}/install.sh" "$build_dir/${component##*:}"
     done
 }
 
 # The design system WaveOS's own programs draw with: the WaveOS.Design QML module (its tokens,
 # and controls made of them), and a gallery of its controls.
 design() {
-    as_builder sh "$repo/shared/design/build.sh"
-    sh "$repo/shared/design/install.sh" "$build_dir/design"
+    as_builder sh "$repo/framework/design/build.sh"
+    sh "$repo/framework/design/install.sh" "$build_dir/design"
     design_installed=1
 }
 
-# Calculator, Files, TextEdit, Preview, the Store, Settings, the shell, setup and the Dock's stacks draw with WaveOS.Design. Asked for on their own,
+# Calculator, Files, Preview, the Store, Settings, the shell, setup and the Dock's stacks draw with WaveOS.Design. Asked for on their own,
 # they have it built and installed first, so it is never older than they are; once a run
 # has done that, it is not done again.
 design_installed=
@@ -165,198 +175,42 @@ needs_design() {
     [ -n "$design_installed" ] || design
 }
 
-# WaveOS's own Calculator, in place of KDE's KCalc.
-calculator() {
+install_app() {
     needs_design
-    as_builder sh "$repo/calculator/build.sh"
-    sh "$repo/calculator/install.sh" "$build_dir/calculator"
-}
-
-# WaveOS's own Files, in place of GNOME's Files (Nautilus).
-files() {
-    needs_design
-    as_builder sh "$repo/files/build.sh"
-    sh "$repo/files/install.sh" "$build_dir/files"
-}
-
-# WaveOS's own TextEdit, in place of KDE's Kate.
-textedit() {
-    needs_design
-    as_builder sh "$repo/textedit/build.sh"
-    sh "$repo/textedit/install.sh" "$build_dir/textedit"
-}
-
-# WaveOS's own Clock (World Clock, Alarms, Stopwatch, Timers), in place of GNOME's.
-clock() {
-    needs_design
-    as_builder sh "$repo/clock/build.sh"
-    sh "$repo/clock/install.sh" "$build_dir/clock"
-}
-
-# WaveOS's own Notes, its notes kept on the computer.
-notes() {
-    needs_design
-    as_builder sh "$repo/notes/build.sh"
-    sh "$repo/notes/install.sh" "$build_dir/notes"
-}
-
-# WaveOS's own Stickies, coloured notes on the desktop.
-stickies() {
-    needs_design
-    as_builder sh "$repo/stickies/build.sh"
-    sh "$repo/stickies/install.sh" "$build_dir/stickies"
-}
-
-# WaveOS's own Preview, in place of KDE's Okular and Gwenview.
-preview() {
-    needs_design
-    as_builder sh "$repo/preview/build.sh"
-    sh "$repo/preview/install.sh" "$build_dir/preview"
-}
-
-# WaveOS's own Passwords, which is also its Keyring Access.
-passwords() {
-    needs_design
-    as_builder sh "$repo/passwords/build.sh"
-    sh "$repo/passwords/install.sh" "$build_dir/passwords"
-}
-
-# WaveOS's own Calendar, and the agent that tells of events and reminders when they are
-# due, in place of Evolution's alarm notifier. Its calendars are Evolution Data Server's.
-calendar() {
-    needs_design
-    as_builder sh "$repo/calendar/build.sh"
-    sh "$repo/calendar/install.sh" "$build_dir/calendar"
-}
-
-# WaveOS's own Contacts, its address books Evolution Data Server's.
-contacts() {
-    needs_design
-    as_builder sh "$repo/contacts/build.sh"
-    sh "$repo/contacts/install.sh" "$build_dir/contacts"
-}
-
-# WaveOS's own Reminders, its lists Evolution Data Server's task lists.
-reminders() {
-    needs_design
-    as_builder sh "$repo/reminders/build.sh"
-    sh "$repo/reminders/install.sh" "$build_dir/reminders"
-}
-
-# WaveOS's own Store, in place of KDE's Discover.
-store() {
-    needs_design
-    as_builder sh "$repo/store/build.sh"
-    sh "$repo/store/install.sh" "$build_dir/store"
-}
-
-# WaveOS's own Photos: the library of the pictures and videos in Pictures.
-photos() {
-    needs_design
-    as_builder sh "$repo/photos/build.sh"
-    sh "$repo/photos/install.sh" "$build_dir/photos"
-}
-
-# WaveOS's own Music, in place of KDE's Elisa.
-music() {
-    needs_design
-    as_builder sh "$repo/music/build.sh"
-    sh "$repo/music/install.sh" "$build_dir/music"
-}
-
-# WaveOS's own Weather: forecasts from Open-Meteo, kept for the desktop's Weather widgets too.
-weather() {
-    needs_design
-    as_builder sh "$repo/weather/build.sh"
-    sh "$repo/weather/install.sh" "$build_dir/weather"
-}
-
-# WaveOS's own Font Book, which also installs the font files opened in Files.
-fontbook() {
-    needs_design
-    as_builder sh "$repo/fontbook/build.sh"
-    sh "$repo/fontbook/install.sh" "$build_dir/fontbook"
-}
-
-# WaveOS's own Dictionary: Wiktionary and Wikipedia, online, and the system's word list.
-dictionary() {
-    needs_design
-    as_builder sh "$repo/dictionary/build.sh"
-    sh "$repo/dictionary/install.sh" "$build_dir/dictionary"
-}
-
-# WaveOS's own Voice Memos.
-voicememos() {
-    needs_design
-    as_builder sh "$repo/voicememos/build.sh"
-    sh "$repo/voicememos/install.sh" "$build_dir/voicememos"
-}
-
-# WaveOS's own Activity Monitor, in place of KDE's System Monitor.
-activitymonitor() {
-    needs_design
-    as_builder sh "$repo/activitymonitor/build.sh"
-    sh "$repo/activitymonitor/install.sh" "$build_dir/activitymonitor"
-}
-
-# WaveOS's own Console: the system's log and crash reports.
-console() {
-    needs_design
-    as_builder sh "$repo/console/build.sh"
-    sh "$repo/console/install.sh" "$build_dir/console"
-}
-
-# WaveOS's own Disk Utility, in place of KDE's Partition Manager.
-diskutility() {
-    needs_design
-    as_builder sh "$repo/diskutility/build.sh"
-    sh "$repo/diskutility/install.sh" "$build_dir/diskutility"
-}
-
-# WaveOS's own System Information: the computer's report.
-systeminformation() {
-    needs_design
-    as_builder sh "$repo/systeminformation/build.sh"
-    sh "$repo/systeminformation/install.sh" "$build_dir/systeminformation"
-}
-
-# WaveOS's own Settings, in place of KDE's System Settings.
-settings() {
-    needs_design
-    as_builder sh "$repo/settings/build.sh"
-    sh "$repo/settings/install.sh" "$build_dir/settings"
+    as_builder sh "$repo/$1/build.sh"
+    sh "$repo/$1/install.sh" "$build_dir/$stage"
 }
 
 # WaveOS's own shell: the menu bar.
 shell() {
     needs_design
-    as_builder sh "$repo/shell/build.sh"
-    sh "$repo/shell/install.sh" "$build_dir/shell"
+    as_builder sh "$repo/desktop/shell/build.sh"
+    sh "$repo/desktop/shell/install.sh" "$build_dir/shell"
 }
 
 # What an account sees the first time it logs in.
 setup() {
     needs_design
-    as_builder sh "$repo/setup/build.sh"
-    sh "$repo/setup/install.sh" "$build_dir/setup"
+    as_builder sh "$repo/system/setup/build.sh"
+    sh "$repo/system/setup/install.sh" "$build_dir/setup"
 }
 
 # The Dock is the shell's; this takes away the one before it.
 dock() {
-    sh "$repo/dock/install.sh"
+    sh "$repo/desktop/dock/install.sh"
 }
 
 # The desktop's scripts, the tooltip, and the wallpaper.
 desktop() {
     sh "$repo/desktop/install.sh"
     sh "$repo/desktop/wallpaper/install.sh"
-    sh "$repo/gtk/install.sh"
+    sh "$repo/distribution/gtk/install.sh"
 }
 
 # Second desktop on another monitor (prototype): same account, assigned keyboard and mouse.
 screens() {
-    as_builder sh "$repo/screens/build.sh"
-    sh "$repo/screens/install.sh" "$build_dir/screens"
+    as_builder sh "$repo/system/screens/build.sh"
+    sh "$repo/system/screens/install.sh" "$build_dir/screens"
 }
 
 # Colours, the two themes, and everything that is not WaveOS removed. Last: it renames the
@@ -377,7 +231,7 @@ system() {
     sh "$repo/system/own-key/install.sh"
     sh "$repo/system/start-disk/install.sh" || true
     sh "$repo/system/boot-splash/install.sh"
-    sh "$repo/updater/install.sh"
+    sh "$repo/system/updater/install.sh"
 }
 
 [ "$(id -u)" -eq 0 ] || { echo "run as root" >&2; exit 1; }
@@ -385,11 +239,11 @@ system() {
 # this, could put the release before back: only root may change the releases that are kept. What
 # cannot be made so is not gone back to; that is no reason to stop here.
 if [ -d /var/lib/waveos/bundles ]; then
-    sh "$repo/updater/waveos-own-releases" /var/lib/waveos/bundles "$(dirname "$repo")" || true
+    sh "$repo/system/updater/waveos-own-releases" /var/lib/waveos/bundles "$(dirname "$repo")" || true
 fi
 # The packages such an updater took from the release before, for one compiled here.
 if [ -z "$prebuilt" ] && [ "$builder" = root ] && [ -d "$build_dir" ]; then
-    sh "$repo/updater/waveos-own-releases" --built "$build_dir"
+    sh "$repo/system/updater/waveos-own-releases" --built "$build_dir"
 fi
 for stage in ${*:-$STAGES}; do
     case " $STAGES " in
@@ -397,6 +251,11 @@ for stage in ${*:-$STAGES}; do
         *) echo "no such stage: $stage (stages: $STAGES)" >&2; exit 1 ;;
     esac
     echo "== $stage"
-    "$stage"
+    app_dir=$(awk -v name="$stage" '$1 == name {print $2}' "$registry")
+    if [ -n "$app_dir" ]; then
+        install_app "$app_dir"
+    else
+        "$stage"
+    fi
 done
 echo "== done. Each account gets its desktop at its next login; apply.sh does it at once."

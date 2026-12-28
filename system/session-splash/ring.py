@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # no cache left beside the shared mark, owned by root
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared" / "brand"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "framework" / "brand"))
 import waveosmark  # noqa: E402
 
 # Shown large on the splash.

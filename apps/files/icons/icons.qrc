@@ -1,0 +1,36 @@
+<!DOCTYPE RCC>
+<!-- Files's own symbols, drawn in one colour by image://sym. -->
+<RCC version="1.0">
+    <qresource prefix="/icons">
+        <file>clock.svg</file>
+        <file>applications.svg</file>
+        <file>desktop.svg</file>
+        <file>doc.svg</file>
+        <file>download.svg</file>
+        <file>pictures.svg</file>
+        <file>music.svg</file>
+        <file>videos.svg</file>
+        <file>house.svg</file>
+        <file>internaldrive.svg</file>
+        <file>externaldrive.svg</file>
+        <file>opticaldisc.svg</file>
+        <file>network.svg</file>
+        <file>trash.svg</file>
+        <file>folder.svg</file>
+        <file>eject.svg</file>
+        <file>tagcircle.svg</file>
+        <file>alltags.svg</file>
+        <file>back.svg</file>
+        <file>forward.svg</file>
+        <file>icons.svg</file>
+        <file>list.svg</file>
+        <file>columns.svg</file>
+        <file>gallery.svg</file>
+        <file>groupby.svg</file>
+        <file>share.svg</file>
+        <file>tag.svg</file>
+        <file>more.svg</file>
+        <file>search.svg</file>
+        <file>newfolder.svg</file>
+    </qresource>
+</RCC>

@@ -159,18 +159,18 @@ fi
 # Session entry point + desktop file + shell binaries
 require_safe_tree "$REPO" "$REPO"
 for f in \
-    "$REPO/packaging/waveos-session" \
-    "$REPO/packaging/waveos-session-apps" \
-    "$REPO/packaging/wayland-sessions/waveos.desktop" \
-    "$REPO/packaging/org.waveos.FallbackShell.desktop"; do
+    "$REPO/core/session/standalone/waveos-session" \
+    "$REPO/core/session/standalone/waveos-session-apps" \
+    "$REPO/core/session/standalone/wayland-sessions/waveos.desktop" \
+    "$REPO/core/session/standalone/org.waveos.FallbackShell.desktop"; do
     if [ -e "$f" ] || [ -L "$f" ]; then
         require_safe_tree "$f" "$REPO"
     fi
 done
-sudo install -m 755 "$REPO/packaging/waveos-session" /usr/local/bin/waveos-session
-sudo install -m 755 "$REPO/packaging/waveos-session-apps" /usr/local/bin/waveos-session-apps
-sudo install -m 644 "$REPO/packaging/wayland-sessions/waveos.desktop" /usr/share/wayland-sessions/waveos.desktop
-sudo install -m 644 "$REPO/packaging/org.waveos.FallbackShell.desktop" /usr/share/applications/org.waveos.FallbackShell.desktop
+sudo install -m 755 "$REPO/core/session/standalone/waveos-session" /usr/local/bin/waveos-session
+sudo install -m 755 "$REPO/core/session/standalone/waveos-session-apps" /usr/local/bin/waveos-session-apps
+sudo install -m 644 "$REPO/core/session/standalone/wayland-sessions/waveos.desktop" /usr/share/wayland-sessions/waveos.desktop
+sudo install -m 644 "$REPO/core/session/standalone/org.waveos.FallbackShell.desktop" /usr/share/applications/org.waveos.FallbackShell.desktop
 require_safe_tree "$BUILD_DIR/packages/waveos-fallback-shell" "$BUILD_DIR"
 sudo ln -sf "$BUILD_DIR/packages/waveos-fallback-shell/waveos-fallback-shell" /usr/local/bin/waveos-fallback-shell
 if [ -e "$BUILD_DIR/apps/gallery" ] || [ -L "$BUILD_DIR/apps/gallery" ]; then
@@ -183,7 +183,7 @@ if [ -x "$BUILD_DIR/apps/settings-compact/waveos-settings-compact" ]; then
 fi
 
 # First-party WaveOS apps (built with the project's install.sh stages)
-for app in settings notes calculator clock calendar textedit stickies reminders contacts dictionary weather console files preview photos music systeminformation activitymonitor diskutility fontbook passwords voicememos store; do
+for app in $(awk '{print $1}' "$REPO/core/components.tsv"); do
     bin="$PORT_BUILD/$app/waveos-$app"
     if [ -x "$bin" ]; then
         require_safe_tree "$PORT_BUILD/$app" "$PORT_BUILD"
@@ -208,26 +208,26 @@ fi
 
 # Shared wallpaper + app icon assets (used by waveos-settings-compact previews and icon fallbacks)
 require_safe_tree "$REPO" "$REPO"
-wallpaper="$REPO/packages/waveos-fallback-shell/assets/wallpaper-golden-gate.jpg"
+wallpaper="$REPO/experiments/fallback-shell/assets/wallpaper-golden-gate.jpg"
 if [ -e "$wallpaper" ] || [ -L "$wallpaper" ]; then
     require_safe_tree "$wallpaper" "$REPO"
 fi
-for f in "$REPO/packages/waveos-fallback-shell/assets/icons/"*.png; do
+for f in "$REPO/experiments/fallback-shell/assets/icons/"*.png; do
     if [ -e "$f" ] || [ -L "$f" ]; then
         require_safe_tree "$f" "$REPO"
     fi
 done
 sudo mkdir -p /usr/local/share/waveos-fallback/icons
-sudo install -m 644 "$REPO/packages/waveos-fallback-shell/assets/wallpaper-golden-gate.jpg" /usr/local/share/waveos-fallback/wallpaper-golden-gate.jpg
-sudo install -m 644 "$REPO/packages/waveos-fallback-shell/assets/CREDITS.md" /usr/local/share/waveos-fallback/CREDITS.md
-sudo install -m 644 "$REPO/packages/waveos-fallback-shell/assets/icons/"*.png /usr/local/share/waveos-fallback/icons/
+sudo install -m 644 "$REPO/experiments/fallback-shell/assets/wallpaper-golden-gate.jpg" /usr/local/share/waveos-fallback/wallpaper-golden-gate.jpg
+sudo install -m 644 "$REPO/experiments/fallback-shell/assets/CREDITS.md" /usr/local/share/waveos-fallback/CREDITS.md
+sudo install -m 644 "$REPO/experiments/fallback-shell/assets/icons/"*.png /usr/local/share/waveos-fallback/icons/
 
 # KWin scripts. When the ported WaveOS shell is present its own KWin scripts own the
 # global shortcuts (Meta+Space Search, screenshot keys, front-window app menus); the
 # WaveOS fallback shortcut script stays installed but disabled to avoid clashes.
 mkdir -p "$HOME/.local/share/kwin/scripts"
 rm -rf "$HOME/.local/share/kwin/scripts/waveos-fallback-shortcuts"
-cp -r "$REPO/packaging/kwin/waveos-fallback-shortcuts" "$HOME/.local/share/kwin/scripts/waveos-fallback-shortcuts"
+cp -r "$REPO/core/session/standalone/kwin/waveos-fallback-shortcuts" "$HOME/.local/share/kwin/scripts/waveos-fallback-shortcuts"
 WAVEOS_SRC="$REPO"
 for script in search-key screenshot-key front-window; do
     if [ -d "$WAVEOS_SRC/desktop/$script" ]; then

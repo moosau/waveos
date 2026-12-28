@@ -14,7 +14,7 @@ qml=$(command -v qml6 || ls /usr/lib/qt6/bin/qml 2> /dev/null) || {
 export QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES='*.debug=true;qt.*.debug=false'
 ran=0
 failed=0
-for test in "$repo"/*/tests/tst_*.qml; do
+for test in "$repo"/*/tests/tst_*.qml "$repo"/*/*/tests/tst_*.qml; do
     [ -f "$test" ] || continue
     ran=$((ran + 1))
     name=${test#"$repo"/}

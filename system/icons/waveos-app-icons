@@ -47,21 +47,15 @@ NATIVE = {
     "preferences-system": "settings",
     "systemsettings": "settings",
     "org.gnome.Settings": "settings",
-    # Calendar, Contacts and Reminders: WaveOS's own, with pictures of WaveOS's own drawing,
-    # and the calendar and address book apps they stand in for (hidden).
-    "org.waveos.Calendar": "calendar",
     "org.kde.merkuro.calendar": "calendar",
     "org.kde.korganizer": "calendar",
-    "org.waveos.Contacts": "contacts",
     "org.kde.merkuro.contact": "contacts",
     "org.kde.kaddressbook": "contacts",
-    "org.waveos.Reminders": "reminders",
     # The rest of what comes with the system. The kit has no picture for these yet; one
     # put in kit/light and kit/dark under the name at the right is used from then on, and
     # until then the app keeps its own icon, on a tile.
     "utilities-terminal": "terminal",
     "org.gnome.Ptyxis": "terminal",
-    "org.waveos.TextEdit": "textedit",
     "kate": "textedit",
     "kwrite": "textedit",
     "org.gnome.TextEditor": "textedit",
@@ -69,13 +63,9 @@ NATIVE = {
     "org.gnome.Calculator": "calculator",
     "org.gnome.clocks": "clock",
     "org.waveos.Clock": "clock",
-    # Notes and Stickies: WaveOS's own, with pictures of WaveOS's own drawing.
-    "org.waveos.Notes": "notes",
-    "org.waveos.Stickies": "stickies",
     "org.gnome.font-viewer": "fontbook",
     "org.waveos.FontBook": "fontbook",
     "org.waveos.Weather": "weather",
-    "org.waveos.Dictionary": "dictionary",
     "org.waveos.VoiceMemos": "voicememos",
     "org.gnome.DiskUtility": "diskutility",
     "partitionmanager": "diskutility",

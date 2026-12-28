@@ -8,10 +8,10 @@ because `scripts/readme-check.py` holds it to the code.
 
 - An app: its folder. `qml/Look.qml` has its layout's measures, `src/` what it does, and
   `build.sh` and `install.sh` are what the top `install.sh` runs for it as a stage.
-- What every app draws with: `shared/design` (read its README). Colours outside QML:
-  `system/colors/build.py`. The shell's measures: `shell/qml/Look.qml` and `Dock.qml`. Window
-  frames: `shared/window/look.h`. Login and lock screen: `login/interface/theme.conf`.
-  Controls of other Qt programs: `widgets/breeze`.
+- What every app draws with: `framework/design` (read its README). Colours outside QML:
+  `system/colors/build.py`. The shell's measures: `desktop/shell/qml/Look.qml` and `Dock.qml`. Window
+  frames: `framework/window/look.h`. Login and lock screen: `system/login/interface/theme.conf`.
+  Controls of other Qt programs: `distribution/patches/breeze`.
 - Building, testing and releasing: `scripts/README.md`.
 
 ## Start here when something is wrong
@@ -36,7 +36,7 @@ user's: they stay on their computers, never in this repository or anywhere onlin
 - **Tests that set the VM's clock** (`tests/visual/run.sh` does) are never run without moving
   the pointer in the VM first. For the same reason, compare nothing in the VM by the time of
   day: use the boot id.
-- **Design.** What `shared/design` has, no app draws again. If a shared part is wrong, mend it
+- **Design.** What `framework/design` has, no app draws again. If a shared part is wrong, mend it
   there, once. `python scripts/design-check.py` must pass.
 - **Comments** are plain English and say why. Match the file you are in.
 
@@ -47,7 +47,7 @@ not committed).
 
 - **Low**: colours, spacing, words, pictures. The automatic checks are enough.
 - **Middle**: what an app does, otherwise. Read the difference, and try what it changes.
-- **High**: `login/`, `updater/`, `installer/`, `iso/`, `system/`, `windows/`, anything run as
+- **High**: `system/login/`, `system/updater/`, `distribution/installer/`, `distribution/iso/`, `system/`, `compositor/`, anything run as
   root, anything that writes or deletes the user's files or passwords. Before a release, a
   second person, who did not write it, reviews it, and a summary in plain English of what
   changed and what could go wrong is written for the user. Both go in one file (its form is in
@@ -83,7 +83,7 @@ What WaveOS has no counterpart for is said in a plain word, or left out.
 
 Identifiers carry the same names: `org.waveos.Files`, `waveos-store`, the folders `files` and
 `store`, the QML types `FilesWindow`, `LiquidWave`, `Search`, the D-Bus names, settings' keys,
-shortcut ids and files such as `gtk/firefox/browser.css`. Keep them in step with what they name.
+shortcut ids and files such as `distribution/gtk/firefox/browser.css`. Keep them in step with what they name.
 
 ## The README
 

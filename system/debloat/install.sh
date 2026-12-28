@@ -14,8 +14,7 @@ GNOME="gnome-shell gdm3 nautilus nautilus-extension-gnome-terminal gnome-control
        gnome-calculator loupe papers gnome-clocks gnome-characters gnome-logs
        gnome-disk-utility baobab seahorse yelp sysprof gnome-font-viewer"
 # KDE's games, its chat and phone apps, and its tools for what Settings already does.
-# Kate and KWrite go too: WaveOS has its own TextEdit.
-KDE="kate kwrite kmahjongg kmines kpat ksudoku neochat qrca kdeconnect khelpcenter ksystemlog
+KDE="kfind kmahjongg kmines kpat ksudoku neochat qrca kdeconnect khelpcenter ksystemlog
      kinfocenter kwalletmanager usb-creator-kde synaptic plasma-welcome"
 # Crash reports for the makers of the system under WaveOS (system/crash-reports switches
 # them off), and the crash kernel, which holds back up to 512 MB of memory at every start.
@@ -36,7 +35,7 @@ KEEP="$KEEP|bluez.*|plymouth.*|grub2?(-.*)?|linux-(generic|image-generic|headers
 KEEP="$KEEP|libkf6.*|libqt6.*|qt6-.*|kio(-.*)?|calamares.*"
 # WaveOS's own programs use these even though their names are of the desktop they came
 # with: the Secret Service (Passwords and the login keyring), Evolution Data Server
-# (Calendar, Contacts, Reminders), AccountsService (Settings and the login screen),
+# (shared calendars and address books installed by other packages), AccountsService (Settings and the login screen),
 # gsettings (GTK apps and Settings' sounds), and the printer and scanner tools Settings
 # runs.
 KEEP="$KEEP|gnome-keyring(-.*)?|libpam-gnome-keyring|libsecret-.*"
@@ -98,6 +97,10 @@ fi
 
 # Folders open in Files. Another app that says it opens folders (Disk Usage Analyzer
 # did) is not chosen for them by accident.
+sh "$here/retire.sh"
+install -Dm644 "$here/waveos-video.desktop" /usr/local/share/applications/waveos-video.desktop
+install -Dm644 "$here/waveos-plain-text.desktop" /usr/local/share/applications/waveos-plain-text.desktop
+update-desktop-database --quiet /usr/local/share/applications
 install -Dm644 "$here/mimeapps.list" /etc/xdg/mimeapps.list
 
 # The crash kernel's share of memory went with kdump-tools; the boot menu is written

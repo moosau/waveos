@@ -5,7 +5,7 @@ by itself, then what takes judgement, with how to try it by hand.
 
 ```sh
 python tests/use/run.py                    # all of it, in the VM
-python tests/use/run.py notes shell.lock   # a group (an app, shell, others) or one task
+python tests/use/run.py calculator shell.lock   # a group (an app, shell, others) or one task
 python tests/use/run.py --dry-run          # says every step, touches nothing
 python tests/use/run.py --soak 240 shell.overview
 python tests/use/test_run.py               # tests the tester, without the VM

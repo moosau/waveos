@@ -18,7 +18,7 @@ the screen belongs to whoever is using it.
 - One change per commit, with a message that says what changed and why in plain English.
 - Read the code around you first and match its style. Comments are plain English and say
   why; only keep comments that explain something useful.
-- Design: use what `shared/design` provides; an app does not draw a shared part again. If a
+- Design: use what `framework/design` provides; an app does not draw a shared part again. If a
   shared part is wrong, fix it there once. `python scripts/design-check.py` must pass.
 - User-facing text uses WaveOS's own names and never names another company, its products or
   its systems. `CLAUDE.md` has the table of names and the rule; `python scripts/readme-check.py`

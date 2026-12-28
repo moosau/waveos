@@ -197,7 +197,7 @@ def main():
     save(light, os.path.join(HERE, "images", "6016x6016.jpg"))
     save(picture(6016, True), os.path.join(HERE, "images_dark", "6016x6016.jpg"))
     save(light.resize((2560, 2560), Image.Resampling.LANCZOS),
-         os.path.join(ROOT, "login", "interface", "backgrounds", "default.jpg"), quality=88)
+         os.path.join(ROOT, "system", "login", "interface", "backgrounds", "default.jpg"), quality=88)
 
 
 if __name__ == "__main__":

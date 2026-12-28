@@ -29,7 +29,7 @@ A desktop operating system with a look, a shell and apps of its own. It is built
 |---|---|
 | Menu bar | The system's menu, the menus of the app in front, Wi-Fi, battery, status icons and the clock. Can hide itself |
 | Dock | Kept, open and recent apps, minimized windows as pictures, folders that fan out or open as a grid, and the Trash. Bottom, left or right; magnifies under the pointer; can hide itself |
-| Search | Finds and starts apps; finds files by name or by what they say, contacts, settings and what was copied; works out sums and conversions; does things such as Lock Screen. `Meta+Space` or `Alt+Space`, or typing on the bare desktop |
+| Search | Finds and starts apps; finds files by name or by what they say, settings and what was copied; works out sums and conversions; does things such as Lock Screen. `Meta+Space` or `Alt+Space`, or typing on the bare desktop |
 | Control Center | Wi-Fi, Bluetooth, sound, display, what is playing, dark mode, Focus and more, which can be added, removed, moved and resized |
 | Notification Center | Notifications, each app's own settings for them, and widgets |
 | Widgets | Clock, World Clock, Digital Clock, Calendar, Date, Batteries, Weather and Photos, on the desktop and in Notification Center |
@@ -41,31 +41,24 @@ A desktop operating system with a look, a shell and apps of its own. It is built
 
 ## The apps
 
-WaveOS has 23 apps of its own:
+WaveOS has 16 apps of its own:
 
 | App | What it is for |
 |---|---|
 | **Activity Monitor** | What each process uses of the processor, memory, energy, disk and network, and quitting it |
 | **Calculator** | Basic, Scientific and Programmer, unit and currency conversion, and a history |
-| **Calendar** | Events by day, week, month and year; CalDAV accounts, subscriptions, import and export |
 | **Clock** | World clock, alarms, stopwatch and timers |
 | **Console** | The system's messages and crash reports |
-| **Contacts** | Cards and groups; CardDAV accounts, import and export as vCard |
-| **Dictionary** | Definitions, synonyms and Wikipedia articles, online |
 | **Disk Utility** | Mounting, checking, erasing and partitioning disks, and opening disk images |
 | **Files** | Icons, list, columns and gallery; tabs, tags, Quick Look, network servers and the Trash |
 | **Font Book** | Seeing, installing, checking and grouping fonts |
 | **Music** | A library of the music on the computer, by artist, album, song and genre, with playlists |
-| **Notes** | Notes with styles, checklists, tables, pictures, links and tags, in folders |
 | **Passwords** | Passwords, verification codes and Wi-Fi passwords, in the login keyring; warns of weak and reused ones |
 | **Photos** | A library of pictures and videos, with albums, editing and slideshows |
 | **Preview** | PDFs and pictures: reading, searching, marking up, signing, cropping and adjusting |
-| **Reminders** | Lists with dates, repeats, flags and priorities; CalDAV accounts |
 | **Settings** | Everything that can be changed about the computer and the account |
-| **Stickies** | Coloured notes on the desktop |
 | **Store** | Finding, installing, updating and removing apps, from Ubuntu's archive and the Snap Store |
 | **System Information** | A report of the computer's hardware, network and software |
-| **TextEdit** | Rich and plain text, with spelling, find, and export as PDF |
 | **Voice Memos** | Recording, trimming and cleaning up the sound of recordings |
 | **Weather** | The forecast here and in other cities, from Open-Meteo |
 
@@ -98,7 +91,7 @@ Other programs WaveOS gives its names and icons, and in some cases its look:
 machine that runs WaveOS:
 
 ```sh
-sudo sh iso/build.sh        # leaves the image in /var/tmp/waveos-iso
+sudo sh distribution/iso/build.sh        # leaves the image in /var/tmp/waveos-iso
 ```
 
 **On Ubuntu 26.04 with KDE Plasma.** Turn on `deb-src` in apt's sources, then from a checkout of
@@ -133,7 +126,7 @@ Every release carries a manifest, `waveos-release.json`, listing the SHA-256 of 
 (`waveos-<version>-source.tar.gz`), and a detached signature of it,
 `waveos-release.json.sig`. An update checks that signature against the release signing key
 installed at `/usr/libexec/waveos-release-key.pem` (its public half is kept in this
-repository at `updater/waveos-release-key.pem`), and checks whatever it downloads against
+repository at `system/updater/waveos-release-key.pem`), and checks whatever it downloads against
 the manifest's SHA-256. A release with no valid signature, or a bundle or source that does
 not match its signed manifest, is not installed; the machine keeps the release it has.
 
@@ -143,13 +136,19 @@ the name its manifest gives it.
 
 ## Building
 
+See [architecture and build profiles](docs/architecture.md) for component ownership and isolated tests.
+
 `install.sh` takes the names of stages, to build and install only those:
 
 ```sh
 sudo sh install.sh shell settings
 ```
 
-A stage is an app's folder, or one of `dependencies`, `login`, `windows`, `widgets`, `design`,
+To compile the desktop without installing it on a prepared WaveOS machine, use
+`cmake --preset desktop` and `cmake --build --preset desktop`. Select an individual
+component with `--target waveos-files`. Run `sh install.sh --list-stages` to see stage IDs.
+
+A stage is an app's ID, or one of `dependencies`, `login`, `windows`, `widgets`, `design`,
 `settings`, `shell`, `setup`, `dock`, `desktop`, `screens` and `system`. Development is done on
 Windows against a VirtualBox machine that runs WaveOS: `scripts/vm.ps1` copies the repository
 into it, runs commands there and takes screenshots.
@@ -164,23 +163,23 @@ cmake -B build -G Ninja
 cmake --build build
 ```
 
-- `shared/design/shaders/liquid_glass.frag` and `GlassShaderFace.qml` draw every glass
+- `framework/design/shaders/liquid_glass.frag` and `GlassShaderFace.qml` draw every glass
   surface of `WaveOS.Design` on the GPU (squircle SDF, frosted blur, bevel refraction,
   chromatic dispersion, directional specular rim, inner shadow and hairline). The same
   fragment shader runs live in-window refraction when given a `backdropSource`.
-- `packages/waveos-kit` (`WaveOS.Kit`) is the standalone GPU shader kit: `GlassSurface`
+- `experiments/kit` (`WaveOS.Kit`) is the standalone GPU shader kit: `GlassSurface`
   (tiers `clear`, `floating`, `sidebar`, `control`, `solid`, with analytical SDF shadows
   and accessibility fallbacks), tokens and controls. It needs `qt6-shadertools-dev`.
-- `packages/waveos-prefs` is the shared preference store (`~/.config/WaveOS/prefs.json`)
+- `experiments/prefs` is the shared preference store (`~/.config/WaveOS/prefs.json`)
   that keeps theme, accent, reduced motion and reduced transparency in step across the
   design module, the shells, Settings and the appearance bridge (GTK apps included).
-- `packages/waveos-fallback-shell` (`waveos-fallback-shell`) is a self-contained
+- `experiments/fallback-shell` (`waveos-fallback-shell`) is a self-contained
   layer-shell desktop: Menu Bar, Dock, Control Center, Notification Center, Search,
   Overview, app launcher, dialogs and toasts. With `--wallpaper-only` it paints the
   Golden Gate desktop layer behind WaveOS Shell. `packaging/install-dev.sh` installs the
   session entry, KWin scripts and assets on a development machine.
-- `apps/settings-compact` (`waveos-settings-compact`) is a compact settings front-end that
-  edits the shared preferences live; `apps/gallery` (`waveos-gallery`) showcases and tunes
+- `experiments/settings-compact` (`waveos-settings-compact`) is a compact settings front-end that
+  edits the shared preferences live; `experiments/gallery` (`waveos-gallery`) showcases and tunes
   the shader optics.
 - `docs/design-system.md` describes the tokens, motion rules and GPU glass pipeline.
 
@@ -208,7 +207,7 @@ and publishes it only if all of that went well and nothing of WaveOS's crashed.
 WaveOS is free software under the GNU General Public License, version 3 or later; see
 [LICENSE](LICENSE). [NOTICE](NOTICE) lists the third-party works and their licences.
 Some bundled assets keep their own licences: the Golden Gate wallpaper in
-`packages/waveos-fallback-shell/assets/` is a separate CC BY-SA 3.0 asset, not GPL, and its
+`experiments/fallback-shell/assets/` is a separate CC BY-SA 3.0 asset, not GPL, and its
 attribution and compatibility note are in `CREDITS.md` beside it.
 WaveOS is an independent project, not affiliated with or endorsed by any other company or
 project.
@@ -217,23 +216,16 @@ project.
 
 | Folder | What is in it |
 |---|---|
-| `activitymonitor` `store` `calculator` `calendar` `clock` `console` `contacts` `dictionary` `diskutility` `files` `fontbook` `music` `notes` `passwords` `photos` `preview` `reminders` `settings` `stickies` `systeminformation` `textedit` `voicememos` `weather` | The apps, a folder each |
-| `shell` | Menu bar, Dock, Search, Control Center, notifications, widgets, wallpaper, screen saver, screenshots |
-| `shared` | What several programs use; `shared/design` is the design system every app draws with |
-| `login` | The login and lock screens |
-| `setup` | The first login |
-| `windows` | Window frames, glass, Overview, and Terminal's and Video Player's look |
-| `widgets` | Patches to the menus, controls and alerts of other Qt programs |
-| `gtk` | Browser's look, and window buttons for GTK apps |
-| `desktop` | Keyboard shortcuts, layout, tooltip and wallpapers |
-| `dock` | Clean-up of files the shell's Dock does not use |
-| `screens` | The second person's desktop on another display |
-| `system` | Colours, icons, start-up screen, crash reports, and what is removed from Ubuntu |
-| `updater` | Finding, installing and undoing updates |
-| `installer` `iso` | The installer, and the disc image it is on |
-| `scripts` | Building, checking and releasing |
-| `tests` | Tests of the whole desktop |
-| `packages` | The GPU Liquid Glass shader kit (`WaveOS.Kit`), shared preferences and the fallback desktop shell |
-| `apps` | The glass optics gallery and the compact settings front-end |
-| `packaging` `docker` `docs` | Session and KWin packaging, development container, design notes |
-| `.github` | The GitHub Actions release workflow |
+| `apps` | The production applications, one folder each |
+| `core` | Application registry, Plasma startup and standalone session |
+| `desktop` | Shell, menu bar, Dock, Search, notifications, widgets, shortcuts and wallpaper |
+| `framework` | Shared Qt code, icons, window helpers and WaveOS.Design |
+| `compositor` | KWin decoration, glass, overview and application integration |
+| `system` | Login, onboarding, additional seats, boot, accounts, updates and diagnostics |
+| `distribution` | Installer, live image, GTK integration and upstream patches |
+| `experiments` | Standalone kit, fallback shell, compact settings and gallery |
+| `tools` `scripts` | Build helpers, checks, VM and release tools |
+| `updater` `iso` | Compatibility commands for release clients and image builds |
+| `tests` | Desktop behavior and visual regressions |
+| `packaging` `docker` `docs` | Development session, container and design notes |
+| `.github` | Continuous integration and release workflows |

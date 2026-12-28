@@ -88,6 +88,9 @@ class Release(unittest.TestCase):
             path.chmod(0o755)
         for name, does in STANDINS.items():
             write(self.sandbox / "bin" / name, "#!/bin/bash\n" + MEDDLE + does + "\n")
+        if os.name != "nt":
+            # The simulated Windows tools receive native paths on Linux.
+            write(self.sandbox / "bin" / "cygpath", '#!/bin/bash\necho "$2"\n')
         real = (HERE / "release.sh").read_text(encoding="utf-8")
         real, changed = re.subn(r'^vbox=.*$', 'vbox="$SANDBOX/bin/VBoxManage"', real, flags=re.M)
         self.assertEqual(changed, 1)
@@ -196,7 +199,7 @@ class Crashes(unittest.TestCase):
         return answer.returncode, answer.stdout
 
     def test_ours(self):
-        for program in ("waveos-notes", "kwin_wayland", "plasmashell", "sddm-greeter-qt6", "ksecretd", "kwalletd6", "gnome-keyring-daemon", "Xwayland", "konsole", "systemsettings"):
+        for program in ("waveos-calculator", "kwin_wayland", "plasmashell", "sddm-greeter-qt6", "ksecretd", "kwalletd6", "gnome-keyring-daemon", "Xwayland", "konsole", "systemsettings"):
             code, said = self.judge(crash(program, ("raise", "libc.so.6")))
             self.assertEqual((code, said), (1, f"{program} crashed: SIGSEGV\n"))
 
@@ -223,7 +226,7 @@ class Crashes(unittest.TestCase):
         self.assertEqual(self.judge(crash("okular"))[0], 0)
 
     def test_another_start_of_the_computer(self):
-        self.assertEqual(self.judge(crash("waveos-notes").replace(BOOT, "f" * 32))[0], 0)
+        self.assertEqual(self.judge(crash("waveos-calculator").replace(BOOT, "f" * 32))[0], 0)
 
 
 class Risk(unittest.TestCase):
@@ -232,7 +235,10 @@ class Risk(unittest.TestCase):
         return load("risk").risk_of(changes, path)[0]
 
     def test_by_place(self):
-        for path in ("desktop/apply-layout.sh", "desktop/layout.js", "store/src/Snapd.cpp", "store/src/Store.h", "settings/src/Prefs.cpp", "setup/src/Access.cpp",
+        for path in ("desktop/apply-layout.sh", "desktop/layout.js", "apps/settings/src/Prefs.cpp",
+                     "apps/diskutility/src/Disks.cpp", "apps/passwords/src/Keyring.cpp",
+                     "system/updater/waveos-update", "distribution/iso/build.sh", "framework/updates/Updates.cpp",
+                     "core/components.tsv", "compositor/glass/glass.cpp", "system/login/sddm/build.sh", "store/src/Snapd.cpp", "store/src/Store.h", "settings/src/Prefs.cpp", "setup/src/Access.cpp",
                      "gtk/firefox/user.js", "widgets/kcoreaddons/unmap-once.patch", "scripts/release-guard.sh", "scripts/install-patched.sh", "scripts/boot-crashes.py", "scripts/risk", "login/a.cpp"):
             self.assertEqual(self.rate(path, "x"), "high", path)
 
@@ -355,7 +361,7 @@ class UbuntusPackages(unittest.TestCase):
             standins = f"""place=.; dpkg-deb() {{ echo libtest6; }}; dpkg-query() {{ printf %s '{have}'; }}
                 dpkg() {{ [ "$2" != "$4" ] && [ "$(printf '%s\\n' "$2" "$4" | sort -V | head -n 1)" = "$2" ]; }}
                 """
-            _, said, wrong = self.shell(standins + piece("updater/waveos-update", "    brings=", "    }") + "\ndiffering", folder)
+            _, said, wrong = self.shell(standins + piece("system/updater/waveos-update", "    brings=", "    }") + "\ndiffering", folder)
             self.assertEqual(wrong, "")
             return said.strip()
 
@@ -381,8 +387,8 @@ class UbuntusPackages(unittest.TestCase):
                     esac
                 }
                 """
-            _, said, wrong = self.shell(standins + piece("updater/waveos-update", "    brings=", "    }") + "\n"
-                                        + piece("updater/waveos-update", "    to_bring_up() {", "    }") + "\nto_bring_up", folder)
+            _, said, wrong = self.shell(standins + piece("system/updater/waveos-update", "    brings=", "    }") + "\n"
+                                        + piece("system/updater/waveos-update", "    to_bring_up() {", "    }") + "\nto_bring_up", folder)
         self.assertEqual(wrong, "")
         self.assertEqual(said.split(), ["libmissing=5", "libtest6-dev=1.2", "libtest6=1.2"])
 
@@ -426,8 +432,8 @@ class GoingBack(unittest.TestCase):
                    '[ "$2" != "$4" ] && [ "$(printf "%s\\n" "$2" "$4" | sort -V | tail -n 1)" = "$2" ]\nelse echo "dpkg $*"; fi\n')
         self.write("bin/dpkg-deb", '#!/bin/sh\nname=${2%.deb}\ncase "$3" in Package) echo "${name%%_*}" ;; Version) echo "${name#*_}" ;; esac\n')
         self.write("bin/dpkg-query", "#!/bin/sh\ncase \"$3\" in\n" + "".join(f"{p}) printf %s '{v}' ;;\n" for p, v in installed.items()) + "*) exit 1 ;;\nesac\n")
-        code, said = self.run_in('PATH="$PWD/bin:$PATH"\n' + piece("updater/waveos-update", 'exactly="', 'exactly="sddm libkscreenlocker6 kde-config-screenlocker"') + "\n"
-                                 + piece("updater/waveos-update", "keep_newer() {", "}") + f'\nkeep_newer "$PWD/keep"\nPATH="$PWD/keep:$PATH" dpkg {command} {" ".join(files)}')
+        code, said = self.run_in('PATH="$PWD/bin:$PATH"\n' + piece("system/updater/waveos-update", 'exactly="', 'exactly="sddm libkscreenlocker6 kde-config-screenlocker"') + "\n"
+                                 + piece("system/updater/waveos-update", "keep_newer() {", "}") + f'\nkeep_newer "$PWD/keep"\nPATH="$PWD/keep:$PATH" dpkg {command} {" ".join(files)}')
         self.assertEqual(code, 0)
         return said, (self.root / "keep" / "kept").read_text().split()
 
@@ -451,7 +457,7 @@ class GoingBack(unittest.TestCase):
 
     def unmet(self, said, code):
         self.write("bin/apt-get", "#!/bin/sh\ncat <<'SAID'\n" + said + f"\nSAID\nexit {code}\n")
-        code, said = self.run_in('PATH="$PWD/bin:$PATH"\n' + piece("updater/waveos-update", "unmet() {", "}") + "\nunmet")
+        code, said = self.run_in('PATH="$PWD/bin:$PATH"\n' + piece("system/updater/waveos-update", "unmet() {", "}") + "\nunmet")
         return said.splitlines() if code == 0 else "could not be checked"
 
     def test_what_packages_lack_is_told(self):
@@ -470,7 +476,49 @@ The following packages have unmet dependencies:
     def whole(self, problems, kept):
         self.write("old/source/updater/waveos-health", "".join(f"echo '{p}'\n" for p in problems) + f"exit {int(bool(problems))}\n")
         self.write("kept", "".join(k + "\n" for k in kept))
-        return self.run_in("log=log\n" + piece("updater/waveos-update", "whole_but_kept() {", "}") + "\nwhole_but_kept old kept")[0] == 0
+        return self.run_in("log=log\n" + piece("system/updater/waveos-update", "whole_but_kept() {", "}") + "\nwhole_but_kept old kept")[0] == 0
+
+    def test_silent_health_failure_is_not_recovery(self):
+        self.write("old/source/updater/waveos-health", "exit 1\n")
+        self.write("kept")
+        script = piece("system/updater/waveos-update", "whole_but_kept() {", "}")
+        self.assertNotEqual(self.run_in("log=log\n" + script + "\nwhole_but_kept old kept")[0], 0)
+
+    @unittest.skipIf(os.name == "nt", "requires Unix symlinks")
+    def test_failed_install_restores_previous_release(self):
+        # The new bundle uses the registry. The one it falls back to predates it.
+        self.write("old/complete")
+        self.write("old/source/install.sh", 'STAGES="one two"\necho A > "$state"\n')
+        self.write("old/source/updater/waveos-health", 'grep -qx A "$state"\n')
+        self.write("new/source/core/components.tsv", "calculator\tapps/calculator\n")
+        self.write("new/source/install.sh", 'if [ "$1" = --list-stages ]; then echo calculator; exit; fi\necho B > "$state"\nexit 1\n')
+        self.write("owner", "exit 0\n")
+        (self.root / "previous").symlink_to("old", target_is_directory=True)
+        updater = "system/updater/waveos-update"
+        functions = "\n".join(piece(updater, name + "() {", "}") for name in
+                              ("install_release", "whole_but_kept", "put_back"))
+        code, _ = self.run_in(functions + r"""
+set -eu
+export state="$PWD/state"
+before=$PWD/previous
+current=$PWD/current
+work=$PWD/work
+log=$PWD/log
+own_releases="sh $PWD/owner"
+note() { :; }
+say() { :; }
+counted() { :; }
+sleep() { command sleep 0.01; }
+unmet() { :; }
+keep_newer() { mkdir -p "$1"; : > "$1/kept"; }
+if install_release "$PWD/new" built; then exit 1; fi
+grep -qx B "$state"
+put_back
+grep -qx A "$state"
+[ "$(readlink -f "$current")" = "$PWD/old" ]
+[ ! -L "$before" ]
+""")
+        self.assertEqual(code, 0)
 
     def test_whole_but_for_what_was_kept(self):
         newer = "breeze is at 6.6.7+waveos1 , not 6.6.5+waveos1"

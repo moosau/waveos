@@ -149,7 +149,7 @@ class Helper:
         except (ImportError, ValueError) as problem:
             raise RuntimeError(f"the VM has no python3-gi, which the tester speaks to the session with ({problem})")
         self.Gio, self.GLib = Gio, GLib
-        self.session_env = self.environment_of("plasmashell")
+        self.session_env = self.environment_of("org.kde.plasmashell")
         os.environ.update({k: v for k, v in self.session_env.items() if k in ("DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY", "DISPLAY")})
         self.real = self.connect(self.session_env["DBUS_SESSION_BUS_ADDRESS"])
         node = Gio.DBusNodeInfo.new_for_xml(
@@ -161,11 +161,17 @@ class Helper:
         return {"root": self.root, "home": self.home}
 
     @staticmethod
-    def environment_of(program):
-        pids = subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", program], capture_output=True, text=True).stdout.split()
-        if not pids:
-            raise RuntimeError(f"{program} is not running: nobody is logged in")
-        with open(f"/proc/{pids[0]}/environ", "rb") as f:
+    def environment_of(service):
+        # An isolated visual test can own an older plasmashell process.
+        # Follow the logged-in session's bus, independent of pid order.
+        result = subprocess.run(["busctl", "--user", "call", "org.freedesktop.DBus",
+                                 "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                                 "GetConnectionUnixProcessID", "s", service],
+                                capture_output=True, text=True, timeout=10)
+        fields = result.stdout.split()
+        if result.returncode or len(fields) != 2 or fields[0] != "u" or not fields[1].isdigit():
+            raise RuntimeError(f"{service} is not running on the desktop bus")
+        with open(f"/proc/{fields[1]}/environ", "rb") as f:
             pairs = [p.split("=", 1) for p in f.read().decode("utf-8", "replace").split("\0") if "=" in p]
         return dict(pairs)
 

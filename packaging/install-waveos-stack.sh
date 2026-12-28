@@ -154,7 +154,7 @@ require_safe_tree() {
 
 REPO="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)"
 BUILD="${WAVEOS_BUILD_DIR:-$HOME/waveos-port-build}"
-APPS="settings notes calculator clock calendar textedit stickies reminders contacts dictionary weather console files preview photos music systeminformation activitymonitor diskutility fontbook passwords voicememos store"
+APPS=$(awk '{print $1}' "$REPO/core/components.tsv")
 
 installed_apps=0
 for app in $APPS; do

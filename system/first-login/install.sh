@@ -8,7 +8,7 @@ repo=$(cd "$here/../.." && pwd)
 account=/usr/share/waveos/account
 
 # What apply.sh and the steps it runs read, at the same paths under $account.
-NEEDED="apply.sh windows/apply.sh widgets/apply.sh gtk system/icons/apply.sh system/colors/apply.sh shell/apply.sh
+NEEDED="apply.sh compositor/apply.sh distribution/patches/apply.sh distribution/gtk system/icons/apply.sh system/colors/apply.sh desktop/shell/apply.sh
         desktop/forget-old-names.py desktop/apply-layout.sh desktop/layout.js"
 
 rm -rf "$account"

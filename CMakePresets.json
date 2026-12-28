@@ -1,0 +1,33 @@
+{
+  "version": 5,
+  "configurePresets": [
+    {
+      "name": "desktop",
+      "binaryDir": "${sourceDir}/build/desktop",
+      "cacheVariables": {
+        "WAVEOS_PROFILE": "desktop",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "standalone",
+      "binaryDir": "${sourceDir}/build/standalone",
+      "cacheVariables": {
+        "WAVEOS_PROFILE": "standalone",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "desktop",
+      "configurePreset": "desktop",
+      "jobs": 1
+    },
+    {
+      "name": "standalone",
+      "configurePreset": "standalone",
+      "jobs": 1
+    }
+  ]
+}

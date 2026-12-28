@@ -32,6 +32,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # High by where it is: the first that matches says why.
 HIGH_PATHS = [
+    (r"^(core|distribution|compositor|tools)/", "build, installation and desktop infrastructure"),
+    (r"^framework/(accounts|updates)/", "accounts and updates"),
+    (r"^apps/(settings|store|passwords|diskutility)/(src|CMakeLists|lockscreen|privacy|startup)", "sensitive application code"),
     (r"^login/", "the login and lock screen"),
     (r"^updater/", "updates"),
     (r"^(installer|iso)/", "installing WaveOS"),

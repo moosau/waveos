@@ -8,45 +8,45 @@ builds on or derives from and where their licence texts are kept.
 
 WaveOS contains patches and derived code for KDE software, under KDE's own licences:
 
-- `windows/glass/`: WaveOS's glass effect is derived from KWin's blur effect (KDE,
-  GPL-2.0-or-later; licence text in `windows/glass/GPL-2.0-or-later.txt`). Its files keep
-  their copyright lines; `windows/glass/NOTICE` says what was changed. The shader optics
+- `compositor/glass/`: WaveOS's glass effect is derived from KWin's blur effect (KDE,
+  GPL-2.0-or-later; licence text in `compositor/glass/GPL-2.0-or-later.txt`). Its files keep
+  their copyright lines; `compositor/glass/NOTICE` says what was changed. The shader optics
   are a port of `liquid_glass_renderer` by Tim Lehmann for whynotmake.it
-  (Apache-2.0; licence text in `windows/glass/LICENSE-Apache-2.0.txt`).
-- `widgets/breeze/`, `widgets/kwidgetsaddons/`, `widgets/systemsettings/`,
-  `widgets/kcoreaddons/`: patches applied while building Ubuntu's KDE software (Breeze,
+  (Apache-2.0; licence text in `compositor/glass/LICENSE-Apache-2.0.txt`).
+- `distribution/patches/breeze/`, `distribution/patches/kwidgetsaddons/`, `distribution/patches/systemsettings/`,
+  `distribution/patches/kcoreaddons/`: patches applied while building Ubuntu's KDE software (Breeze,
   KWidgetsAddons, SystemSettings and KCoreAddons), each under its upstream licence
   (GPL-2.0-or-later, LGPL-2.0-or-later or LGPL-2.1-or-later as the package states).
-  `widgets/kcoreaddons/unmap-once.patch` is KDE's own commit 0a405e53 by Matthew Cash.
+  `distribution/patches/kcoreaddons/unmap-once.patch` is KDE's own commit 0a405e53 by Matthew Cash.
   No upstream source is vendored; the patches are applied to the distribution's source
   during the build.
-- `login/sddm/`, `login/kscreenlocker/`: patches for SDDM and KScreenLocker (KDE,
-  GPL-2.0-or-later). `login/kscreenlocker/interfacehost.cpp` and `.h` are WaveOS's own
+- `system/login/sddm/`, `system/login/kscreenlocker/`: patches for SDDM and KScreenLocker (KDE,
+  GPL-2.0-or-later). `system/login/kscreenlocker/interfacehost.cpp` and `.h` are WaveOS's own
   code under GPL-2.0-or-later.
-- `screens/seat/libinputbackend.h`: copied unchanged from KWin 6.6
+- `system/screens/seat/libinputbackend.h`: copied unchanged from KWin 6.6
   (Copyright 2021 Vlad Zahorodnii, GPL-2.0-or-later).
 
 ## Login screen
 
-- `login/interface/`: the WaveOS login and lock-screen interface. It includes code derived
+- `system/login/interface/`: the WaveOS login and lock-screen interface. It includes code derived
   from SilentSDDM by uiriansan (GPL-3.0-or-later; licence text in
-  `login/interface/LICENSE-GPL-3.0-or-later.txt`) and was first imported from Ubuntu
+  `system/login/interface/LICENSE-GPL-3.0-or-later.txt`) and was first imported from Ubuntu
   Budgie's `ubuntu-budgie-login` theme by David Mohammed and contributors (project
   LGPL-2.1, upstream theme metadata GPLv3; LGPL-2.1 licence text in
-  `login/interface/LICENSE-LGPL-2.1.txt`), then reworked for WaveOS. The combined login
-  theme is licensed GPL-3.0-or-later. See `login/interface/NOTICE.md` for details and
+  `system/login/interface/LICENSE-LGPL-2.1.txt`), then reworked for WaveOS. The combined login
+  theme is licensed GPL-3.0-or-later. See `system/login/interface/NOTICE.md` for details and
   changes.
-- `login/interface/icons/`: line icons from Lucide (ISC) and Feather (MIT); licence text
-  in `login/interface/LICENSE-lucide.txt`. `icons/bolt.svg` is WaveOS's own drawing.
-- `login/interface/icons/sessions/`: the marks of the desktop environments and window
+- `system/login/interface/icons/`: line icons from Lucide (ISC) and Feather (MIT); licence text
+  in `system/login/interface/LICENSE-lucide.txt`. `icons/bolt.svg` is WaveOS's own drawing.
+- `system/login/interface/icons/sessions/`: the marks of the desktop environments and window
   managers they name, each belonging to its project and shown only to name a session on
   the login screen. Their use does not imply endorsement.
 
 ## Symbols and icons
 
-- `shared/symbols/`: line symbols from Lucide 1.96.0 (ISC), with the icons Lucide took
-  from Feather under MIT; licence text in `shared/symbols/LICENSE-lucide.txt` and the
-  mapping table in `shared/symbols/README.md`. Nine symbols are WaveOS's own drawings.
+- `framework/symbols/`: line symbols from Lucide 1.96.0 (ISC), with the icons Lucide took
+  from Feather under MIT; licence text in `framework/symbols/LICENSE-lucide.txt` and the
+  mapping table in `framework/symbols/README.md`. Nine symbols are WaveOS's own drawings.
 - `system/icons/`: app tiles, folder and trash pictures, licensed GPL-3.0-or-later. Most
   app icons are the macOS-style artwork of pearOS's `pearOS-blue` icon theme
   (<https://github.com/pearOS-archlinux/pearos-icons>) and its dock's Launchpad pictures
@@ -58,38 +58,38 @@ WaveOS contains patches and derived code for KDE software, under KDE's own licen
 
 ## Installer
 
-- `installer/disk-page/`: `WaveOSDiskPage.h` is WaveOS's own code (GPL-3.0-or-later) and
+- `distribution/installer/disk-page/`: `WaveOSDiskPage.h` is WaveOS's own code (GPL-3.0-or-later) and
   `disk-page.patch` modifies Calamares's partition module (Calamares is GPL-3.0). The
   installer's branding and configuration files are WaveOS's own.
 
 ## Other
 
-- `voicememos/third_party/rnnoise/`: RNNoise (BSD-3-Clause; see `COPYING` and `AUTHORS`
+- `apps/voicememos/third_party/rnnoise/`: RNNoise (BSD-3-Clause; see `COPYING` and `AUTHORS`
   there).
 - A Qt Virtual Keyboard style file under
-  `login/interface/components/QtQuick/VirtualKeyboard/` is Qt's own, under Qt's terms
+  `system/login/interface/components/QtQuick/VirtualKeyboard/` is Qt's own, under Qt's terms
   (`LicenseRef-Qt-Commercial OR GPL-3.0-only`), as its header states.
 - WaveOS's wallpapers, login background, photographs, film and its still, faces, password
   dots font and mark are generated by the project's own scripts (`desktop/wallpaper/make_*.py`,
-  `login/interface/faces/make_faces.py`, `system/password-dots/build.py`,
-  `shared/brand/waveosmark.py`).
+  `system/login/interface/faces/make_faces.py`, `system/password-dots/build.py`,
+  `framework/brand/waveosmark.py`).
 
 Unless a file or folder states otherwise, the rest of WaveOS is copyright WaveOS
 contributors and licensed under GPL-3.0-or-later.
 
 ## Liquid Glass desktop kit
 
-- `shared/design/shaders/` and `packages/waveos-kit/shaders/`: WaveOS's own GLSL fragment
+- `framework/design/shaders/` and `experiments/kit/shaders/`: WaveOS's own GLSL fragment
   shaders for the GPU Liquid Glass surfaces (squircle SDF, frosted blur, bevel refraction,
   chromatic dispersion, specular rim and analytical shadows), licensed GPL-3.0-or-later.
-- `packages/waveos-fallback-shell/assets/wallpaper-golden-gate.jpg`: adapted from
+- `experiments/fallback-shell/assets/wallpaper-golden-gate.jpg`: adapted from
   "Golden Gate Bridge Sunset" by Lucas Amaral (Wikimedia Commons), licensed CC BY-SA 3.0;
-  see `packages/waveos-fallback-shell/assets/CREDITS.md` for the attribution and changes.
+  see `experiments/fallback-shell/assets/CREDITS.md` for the attribution and changes.
   The adapted image remains under CC BY-SA 3.0. Compatibility note: CC BY-SA 3.0 is not
   compatible with GPL-3.0-or-later for a single combined or adapted work, so this image is
   included as a separate aggregated asset under CC BY-SA 3.0 only; it is not relicensed
   under the GPL, and the GPL does not apply to it. Redistributors must keep `CREDITS.md`
   with the image and comply with its CC BY-SA 3.0 attribution and ShareAlike terms.
-- `packages/waveos-fallback-shell/assets/icons/`: original WaveOS artwork drawn for this
+- `experiments/fallback-shell/assets/icons/`: original WaveOS artwork drawn for this
   project, licensed GPL-3.0-or-later.
 

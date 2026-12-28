@@ -3,7 +3,7 @@
 # desktop session, so QML changes can be tried without rebuilding or logging out.
 # Run in the VM as the desktop user. Uses the installed (patched) greeter.
 set -eu
-interface="$(cd "$(dirname "$0")/.." && pwd)/login/interface"
+interface="$(cd "$(dirname "$0")/.." && pwd)/system/login/interface"
 
 # Borrow the display and bus of the running session; an SSH shell has neither.
 shell_pid=$(pgrep -u "$(id -u)" -x plasmashell | head -n 1)

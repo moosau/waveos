@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Video Playback
+NoDisplay=true
+TryExec=ffplay
+Exec=ffplay -autoexit -i %f
+Icon=video-x-generic
+MimeType=video/mp4;video/x-matroska;video/webm;

@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Stickies
-Comment=Brings Stickies back at login if it was open when the session ended
-Exec=waveos-stickies --login
-Icon=org.waveos.Stickies
-NoDisplay=true
-X-KDE-autostart-phase=2
-OnlyShowIn=KDE;

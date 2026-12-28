@@ -1,8 +1,8 @@
 """Uses WaveOS in the VM as a person does, and checks what came of it. See README.md.
 
     python run.py                     everything
-    python run.py notes calendar      some of the groups (an app each, or shell, or others)
-    python run.py notes.write         one task
+    python run.py calculator preview      some of the groups (an app each, or shell, or others)
+    python run.py calculator.open         one task
     python run.py --list              the groups and their tasks
     python run.py --dry-run [...]     says every step and touches nothing
     python run.py --soak 120 shell.overview    opens Overview over and over for 120 minutes
@@ -47,25 +47,18 @@ USER = VM_USER
 APPS = {
     "activitymonitor": (["waveos-activitymonitor"], "Activity Monitor"),
     "calculator": (["waveos-calculator"], "Calculator"),
-    "calendar": (["waveos-calendar"], "Calendar"),
     "clock": (["waveos-clock"], None),
     "console": (["waveos-console"], "Console"),
-    "contacts": (["waveos-contacts"], "Contacts"),
-    "dictionary": (["waveos-dictionary"], "Dictionary"),
     "diskutility": (["waveos-diskutility"], "Disk Utility"),
     "files": (["waveos-files", "Documents"], "Documents"),
     "fontbook": (["waveos-fontbook"], "Font Book"),
     "music": (["waveos-music"], "Music"),
-    "notes": (["waveos-notes"], None),
     "passwords": (["waveos-passwords"], "Passwords"),
     "photos": (["waveos-photos"], "Photos"),
     "preview": (["waveos-preview", "Pictures/tall.png"], "tall.png"),
-    "reminders": (["waveos-reminders"], "Reminders"),
     "settings": (["waveos-settings"], "Settings"),
-    "stickies": (["waveos-stickies"], None),
     "store": (["waveos-store"], "Store"),
     "systeminformation": (["waveos-systeminformation"], None),
-    "textedit": (["waveos-textedit"], None),
     "voicememos": (["waveos-voicememos"], "Voice Memos"),
     "weather": (["waveos-weather"], "Weather"),
 }
@@ -522,10 +515,7 @@ def opens(app):
         if app == "preview":
             t.write("Pictures/tall.png", png(200, 300))
         window = t.start(app)
-        # Stickies is an X11 program, whose menus are found by its window in the desktop's own
-        # list, which the tester's private bus is not part of.
-        if app != "stickies":
-            t.check("its menus are in the menu bar", lambda: len(t.ask("menus", window.pid)) > 5)
+        t.check("its menus are in the menu bar", lambda: len(t.ask("menus", window.pid)) > 5)
         window.close()
     return run
 
@@ -547,6 +537,7 @@ def files_at(t, *names):
 def _(t):
     files = files_at(t, "draft.txt", "other.txt")
     files.choose("File", "Rename")
+    t.see(files, "Rename draft.txt", exactly=True)
     files.type("final\n")
     t.check("the file has its new name on the disk", lambda: t.listing("Documents/desk") == ["final.txt", "other.txt"])
     t.check("what is in it is the same", lambda: t.text("Documents/desk/final.txt") == "This is draft.txt.\n")
@@ -576,7 +567,14 @@ def _(t):
     files.keys("ctrl+c")
     files.choose("Go", "Go to Folder")
     files.type("~/Documents/desk/Box\n")
-    t.check("the window shows Box", lambda: files.mine()["title"] == "Box")
+    def at_destination():
+        caption = files.mine()["title"]
+        # Qt can append the application display name to the native title.
+        if caption not in ("Box", "Box \u2014 Files"):
+            raise Failed(f"expected Box, observed {caption!r}")
+        return True
+
+    t.check("the window shows Box", at_destination)
     files.choose("Edit", "/^Paste/")
     t.check("the copy is in Box, and the first still where it was", lambda: "a.txt" in t.listing("Documents/desk/Box") and "a.txt" in t.listing("Documents/desk"))
 
@@ -606,175 +604,6 @@ def _(t):
     t.check("there are two windows", lambda: len(files.look()) == 2)
     files.keys("ctrl+w")
     t.check("one is left", lambda: len(files.look()) == 1)
-
-
-# ---- TextEdit
-
-@task("textedit.save")
-def _(t):
-    t.write("Documents/letter.txt", "First line.\n")
-    edit = t.start_command(["waveos-textedit", "Documents/letter.txt"], "letter", "textedit")
-    edit.keys("ctrl+a")
-    edit.type("Dear Anna, the second train is at noon.")
-    t.check("the title says Edited", lambda: "Edited" in edit.mine()["title"])
-    edit.keys("ctrl+s")
-    t.check("the file has what was typed", lambda: t.text("Documents/letter.txt").strip() == "Dear Anna, the second train is at noon.")
-    t.check("the title no longer says Edited", lambda: "Edited" not in edit.mine()["title"])
-    edit.close()
-    again = t.start_command(["waveos-textedit", "Documents/letter.txt"], "letter", "textedit")
-    t.see(again, "the second train is at noon")
-
-
-@task("textedit.ask-before-closing")
-def _(t):
-    t.write("Documents/keep.txt", "Kept.\n")
-    edit = t.start_command(["waveos-textedit", "Documents/keep.txt"], "keep", "textedit")
-    edit.type("Not saved. ")
-    edit.keys("ctrl+w")
-    t.wait(1)
-    t.check("the window is still there, asking", lambda: edit.mine() is not None)
-    t.check("the file is as it was", lambda: t.text("Documents/keep.txt") == "Kept.\n")
-
-
-@task("textedit.undo")
-def _(t):
-    t.write("Documents/undo.txt", "")
-    edit = t.start_command(["waveos-textedit", "Documents/undo.txt"], "undo", "textedit")
-    edit.type("word")
-    t.check("Undo can be chosen", lambda: edit.enabled("Edit", "Undo"))
-    edit.choose("Edit", "Undo")
-    t.check("Redo can be chosen", lambda: edit.enabled("Edit", "Redo"))
-
-
-# ---- Notes
-
-NOTES = ".local/share/waveos/waveos-notes/notes.sqlite"
-
-
-@task("notes.write")
-def _(t):
-    notes = t.start("notes")
-    notes.keys("ctrl+n")
-    notes.type("Groceries\nmilk and bread #errands")
-    t.check("the note is kept", lambda: any("milk and bread" in r[0] for r in t.rows(NOTES, "SELECT plain FROM notes WHERE deleted = 0")))
-    t.check("its first line is its title", lambda: ["Groceries"] in t.rows(NOTES, "SELECT title FROM notes WHERE deleted = 0"))
-    notes.close()
-    notes = t.start("notes")
-    t.check("it is there after Notes is opened again", lambda: any("milk and bread" in r[0] for r in t.rows(NOTES, "SELECT plain FROM notes WHERE deleted = 0")))
-
-
-@task("notes.pin-and-delete")
-def _(t):
-    notes = t.start("notes")
-    notes.keys("ctrl+n")
-    notes.type("Pinned one")
-    notes.choose("File", "Pin Note")
-    t.check("it is pinned", lambda: t.rows(NOTES, "SELECT COUNT(*) FROM notes WHERE pinned = 1 AND plain LIKE 'Pinned one%'") == [[1]])
-    notes.choose("File", "Delete")
-    t.check("it is in Recently Deleted, not gone", lambda: t.rows(NOTES, "SELECT COUNT(*) FROM notes WHERE deleted > 0 AND plain LIKE 'Pinned one%'") == [[1]])
-
-
-@task("notes.format")
-def _(t):
-    notes = t.start("notes")
-    notes.keys("ctrl+n")
-    notes.type("Shopping\n")
-    notes.choose("Format", "Heading")
-    t.check("Heading is ticked", lambda: notes.ticked("Format", "Heading"))
-    notes.type("Fruit")
-    t.check("the words are kept", lambda: any("Fruit" in r[0] for r in t.rows(NOTES, "SELECT plain FROM notes")))
-
-
-# ---- Calendar, Contacts and Reminders (on the tester's own Evolution Data Server)
-
-EVENTS = ".local/share/evolution/calendar/**/*.ics"
-TODOS = ".local/share/evolution/tasks/**/*.ics"
-CARDS = ".local/share/evolution/addressbook/**/contacts.db"
-
-
-@task("calendar.add-event")
-def _(t):
-    calendar = t.start("calendar")
-    calendar.keys("ctrl+n")
-    t.check("a new event is in the calendar", lambda: "New Event" in ics_titles(t.text(EVENTS)), 15)
-    calendar.type("Dentist at noon\n")
-    t.check("it has the name typed", lambda: "Dentist at noon" in ics_titles(t.text(EVENTS)))
-    calendar.close()
-    calendar = t.start("calendar")
-    t.wait(2)
-    t.check("it is there after Calendar is opened again", lambda: "Dentist at noon" in ics_titles(t.text(EVENTS)))
-    t.see(calendar, "Dentist at noon")
-
-
-@task("calendar.views")
-def _(t):
-    calendar = t.start("calendar")
-    for name in ("By Day", "By Week", "By Month", "By Year"):
-        calendar.choose("View", name)
-        t.check(f"{name} is ticked", lambda: calendar.ticked("View", name))
-    calendar.choose("View", "Go to Today")
-
-
-@task("calendar.new-calendar")
-def _(t):
-    calendar = t.start("calendar")
-    t.wait(3)
-    calendar.choose("File", "New Calendar")
-    calendar.type("Holidays with Anna\n")
-    t.check("the calendar is among the account's", lambda: "DisplayName=Holidays with Anna" in t.text(".config/evolution/sources/*.source"), 12)
-
-
-@task("contacts.import")
-def _(t):
-    t.write("Documents/anna.vcf", "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Lind;Anna;;;\r\nFN:Anna Lind\r\nTEL;TYPE=CELL:+46 70 000 00 00\r\nEND:VCARD\r\n")
-    contacts = t.start_command(["waveos-contacts", "Documents/anna.vcf"], "Contacts", "contacts")
-    found = lambda: any(b"Anna Lind" in data or b"anna lind" in data.lower() for data in t.read(CARDS + "*").values())
-    t.check("the card is in the address book", found, 15)
-    contacts.keys("enter")
-    contacts.close()
-    contacts = t.start("contacts")
-    t.see(contacts, "Anna Lind")
-
-
-@task("reminders.add")
-def _(t):
-    reminders = t.start("reminders")
-    t.wait(3)
-    reminders.keys("ctrl+n")
-    reminders.type("Water the plants\n")
-    t.check("the reminder is kept", lambda: "Water the plants" in ics_titles(t.text(TODOS), "VTODO"), 12)
-    reminders.keys("esc")
-    reminders.close()
-    reminders = t.start("reminders")
-    reminders.choose("View", "All")
-    t.see(reminders, "Water the plants")
-
-
-@task("reminders.new-list")
-def _(t):
-    reminders = t.start("reminders")
-    t.wait(3)
-    reminders.keys("ctrl+shift+n")
-    reminders.type("Trip to Lund\n")
-    t.check("the list is among the account's", lambda: "DisplayName=Trip to Lund" in t.text(".config/evolution/sources/*.source"), 12)
-
-
-# ---- Stickies
-
-@task("stickies.write")
-def _(t):
-    stickies = t.start("stickies")
-    kept = lambda: json.loads(t.text(".local/share/waveos/waveos-stickies/stickies.json") or "[]")
-    t.check("the first note says what Stickies is", lambda: "Welcome to Stickies" in kept()[0]["html"])
-    stickies.keys("ctrl+n")
-    t.wait(1)
-    stickies.type("Call the bank")
-    t.check("the new note is kept as it is typed", lambda: any("Call the bank" in n["html"] for n in kept()))
-    stickies.keys("ctrl+2")
-    t.check("it turns blue", lambda: any("Call the bank" in n["html"] and n["color"] == "blue" for n in kept()))
-    stickies.close()
-    stickies = t.start("stickies")
-    t.check("both notes are open again", lambda: len(stickies.look()) == 2)
 
 
 # ---- Clock (its alarms and timers are asked of a stand-in, and nothing rings)
@@ -866,7 +695,7 @@ def _(t):
     t.check("there is a playlist Morning", lambda: ["Morning"] in t.rows(MUSIC, "SELECT name FROM playlists"))
 
 
-# ---- Calculator, Dictionary, Passwords and the rest
+# ---- Calculator, Passwords and the rest
 
 @task("calculator.sum")
 def _(t):
@@ -896,18 +725,6 @@ def _(t):
         if not t.dry:
             wide[name] = calculator.mine()["width"]
     t.check("Scientific's window is the wider", lambda: wide["Scientific"] > wide["Basic"])
-
-
-@task("dictionary.look-up")
-def _(t):
-    dictionary = t.start("dictionary", "house")
-    t.see(dictionary, "house", 15)
-    for name in ("Thesaurus", "Wikipedia", "Dictionary"):
-        dictionary.choose("Go", name)
-    if not t.dry:
-        t.ask("call", "org.waveos.Dictionary", "/", "org.waveos.Dictionary", "LookUp", "(s)", ["garden"])
-    t.see(dictionary, "garden", 15)
-    t.check("Back can be chosen", lambda: dictionary.enabled("Go", "Back"))
 
 
 @task("passwords.lock-and-unlock")
@@ -1019,8 +836,8 @@ def _(t):
     t.need("windows are minimized into a place of their own, the Dock at the bottom", lambda: all(
         t.ask("run", ["kreadconfig6", "--file", "waveosdockrc", "--group", "General", "--key", key, "--default", usual])["out"].strip() == usual
         for key, usual in (("minimizeToApplication", "false"), ("position", "bottom"), ("autoHide", "false"))))
-    t.write("Documents/dock.txt", "In the Dock.\n")
-    edit = t.start_command(["waveos-textedit", "Documents/dock.txt"], "dock", "textedit")
+    t.write("Pictures/dock.png", png(200, 300))
+    edit = t.start_command(["waveos-preview", "Pictures/dock.png"], "dock", "preview")
     shots = [OUT / "dock-before.png", OUT / "dock-after.png"]
     t.say("take a picture of the screen, to find the Dock by")
     if not t.dry:
@@ -1031,14 +848,23 @@ def _(t):
     t.check("the window is minimized", lambda: edit.mine()["minimized"])
     t.say("click its picture in the Dock, before the Trash")
     if not t.dry:
-        time.sleep(1.5)
-        t.machine.picture(shots[1])
         from PIL import Image
         size = t.ask("run", ["kreadconfig6", "--file", "waveosdockrc", "--group", "General", "--key", "iconSize", "--default", "50"])["out"].strip()
-        with Image.open(shots[0]) as before, Image.open(shots[1]) as after:
-            place = picture_in_dock(before, after, float(size))
-        if place is None:
-            raise Failed("the Dock did not change when the window was minimized")
+        # KWin reports minimization before the task model and the compositor
+        # publish the thumbnail. Wait for a changed, settled Dock before clicking.
+        deadline = time.monotonic() + 12
+        last = None
+        with Image.open(shots[0]) as before:
+            while True:
+                time.sleep(0.5)
+                t.machine.picture(shots[1])
+                with Image.open(shots[1]) as after:
+                    place = picture_in_dock(before, after, float(size))
+                if place is not None and place == last:
+                    break
+                if time.monotonic() >= deadline:
+                    raise Failed("the Dock did not settle with a minimized window")
+                last = place
         t.machine.vm("click", f"{place[0]}x{place[1]}")
     t.check("the window is back, and in front", lambda: not edit.mine()["minimized"] and edit.mine()["active"])
 
@@ -1048,8 +874,8 @@ OVERVIEW = "waveos_overview"
 
 @task("shell.overview")
 def _(t):
-    t.write("Documents/one.txt", "One.\n")
-    t.start_command(["waveos-textedit", "Documents/one.txt"], "one", "textedit")
+    t.write("Pictures/one.png", png(200, 300))
+    t.start_command(["waveos-preview", "Pictures/one.png"], "one", "preview")
     shown = lambda: OVERVIEW in t.ask("effects")
 
     def once(key):
@@ -1077,8 +903,8 @@ def _(t):
 
 @task("shell.app-windows")
 def _(t):
-    t.write("Documents/two.txt", "Two.\n")
-    t.start_command(["waveos-textedit", "Documents/two.txt"], "two", "textedit")
+    t.write("Pictures/two.png", png(200, 300))
+    t.start_command(["waveos-preview", "Pictures/two.png"], "two", "preview")
     t.keys("ctrl+down")
     t.check("the front app's windows are spread out", lambda: OVERVIEW in t.ask("effects"), 4)
     t.keys("ctrl+down")
@@ -1207,13 +1033,36 @@ def chosen(names):
     return [t for t in TASKS if t in names or t.split(".")[0] in names]
 
 
-SHELL_PROGRAMS = ("kwin_wayland", "plasmashell", "waveos-shell")
+SHELL_PROGRAMS = ("org.kde.KWin", "org.kde.plasmashell", "org.waveos.Shell")
 
 
 def run(machine, names, options):
     results = []
-    pids = lambda: machine.ask("run", ["pgrep", "-x", "|".join(SHELL_PROGRAMS)])["out"].split()
-    before = [] if machine.dry else pids()
+    # A private visual test can run another KWin and shell under this UID.
+    # Only follow the service owners on the logged-in desktop's bus.
+    def pids():
+        return [machine.ask("call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                            "org.freedesktop.DBus", "GetConnectionUnixProcessID",
+                            "(s)", [service], True)[0] for service in SHELL_PROGRAMS]
+
+    try:
+        before = [] if machine.dry else pids()
+    except Failed as problem:
+        raise Unusable(f"desktop services unavailable: {problem}") from problem
+
+    def desktop_changed():
+        if machine.dry:
+            return False
+        try:
+            if pids() == before:
+                return False
+            why = f"one of {', '.join(SHELL_PROGRAMS)} restarted"
+        except (Failed, Unusable, subprocess.TimeoutExpired) as problem:
+            why = f"desktop services unavailable: {problem}"
+        results.append({"task": "shell.alive", "outcome": "FAILED", "why": why, "notes": [], "seconds": 0})
+        print(f"shell.alive\n   FAILED: {why}")
+        return True
+
     died = []
     for name in names:
         t = Task(machine, name, options)
@@ -1250,9 +1099,11 @@ def run(machine, names, options):
             print(f"   {outcome}{': ' + why if why else ''}")
         for note in t.notes:
             print(f"   note: {note}")
-    if not machine.dry and pids() != before:
-        results.append({"task": "shell.alive", "outcome": "FAILED", "why": f"one of {', '.join(SHELL_PROGRAMS)} is not the one that ran at the start", "notes": [], "seconds": 0})
-        print("shell.alive\n   FAILED: a part of the desktop started again while it was used")
+        # A logout removes all task windows. Keep earlier evidence and avoid
+        # sending any more input to a greeter or replacement desktop.
+        if outcome == "FAILED" and desktop_changed():
+            return results, died
+    desktop_changed()
     return results, died
 
 

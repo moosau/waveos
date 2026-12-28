@@ -6,11 +6,12 @@
 | `release-guard.sh` | Holds a release to the commit it built, for `release.sh` |
 | `test_release.py` | Tests `release.sh`, `boot-crashes.py` and `risk`, in a repository thrown away, without the VM |
 | `test_ownership.py` | Tests that root never runs a release another account could change; `test_release.py` runs it, as it does every `test_*.py` |
+| `test_layout.py` | Checks the app registry, compatibility paths, installation stages and manifest handling |
 | `test_image.py` | Tests what keeps private things out of the disc image, on made-up copies of a system |
 | `release-build.sh` | Builds a release in the VM, ready-built, for `release.sh` |
-| `design-check.py` | Fails when an app draws its own copy of a part of `shared/design` |
+| `design-check.py` | Fails when an app draws its own copy of a part of `framework/design` |
 | `readme-check.py` | Fails when the README does not agree with the code |
-| `tests.sh` | Runs every `<folder>/tests/tst_*.qml`; needs Qt, so in the VM |
+| `tests.sh` | Runs component tests under `tests/tst_*.qml`; needs Qt, so in the VM |
 | `boot-crashes.py` | Says which programs of WaveOS's crashed since the VM started |
 | `risk` | Sorts what changed by how much harm a mistake in it could do |
 | `crashes` | Prints each problem in a computer's crash reports once, and whether it is new |
