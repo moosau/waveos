@@ -47,8 +47,14 @@ WaveOS contains patches and derived code for KDE software, under KDE's own licen
 - `shared/symbols/`: line symbols from Lucide 1.96.0 (ISC), with the icons Lucide took
   from Feather under MIT; licence text in `shared/symbols/LICENSE-lucide.txt` and the
   mapping table in `shared/symbols/README.md`. Nine symbols are WaveOS's own drawings.
-- `system/icons/`: app tiles, folder and trash pictures, original WaveOS artwork drawn
-  by `apps.py` and licensed GPL-3.0-or-later.
+- `system/icons/`: app tiles, folder and trash pictures, licensed GPL-3.0-or-later. Most
+  app icons are the macOS-style artwork of pearOS's `pearOS-blue` icon theme
+  (<https://github.com/pearOS-archlinux/pearos-icons>) and its dock's Launchpad pictures
+  (<https://github.com/pearOS-archlinux/pkgbuilds/tree/main/pearos-dock>), kept in
+  `system/icons/artwork/` with their sources and credits in `artwork/README.md`. The
+  `pearOS-blue` theme draws on the GPL-3.0 WhiteSur and MacTahoe icon themes by Vince
+  Liuice and Hatter by Waarisbal. The folder, downloads and trash pictures are drawn by
+  `apps.py`.
 
 ## Installer
 
