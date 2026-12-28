@@ -115,7 +115,45 @@ old_recents=$(ssh_vm 'kreadconfig6 --file waveosdockrc --group General --key rec
 # them below, and again when it is given back.
 searched='$HOME/.config/waveos/search.conf'
 ssh_vm "[ ! -f $searched ] || { [ -f $searched.kept ] || cp -p $searched $searched.kept; sed -i '/^recent=/d' $searched; }"
+# A WaveOS theme preference overrides the Plasma palette. Exercise both,
+# and put the original file back even when screenshot collection fails.
+prefs_backup=$(ssh_vm 'mktemp -d "$HOME/.config/waveos-visual.XXXXXXXX"') || exit 2
+[[ $prefs_backup =~ ^/home/[a-zA-Z0-9._-]+/\.config/waveos-visual\.[a-zA-Z0-9]+$ ]] || exit 2
+set_mode() {
+    ssh_vm "python3 - '$prefs_backup' '$1'" <<'PY'
+import json, os, sys
+from pathlib import Path
+backup = Path(sys.argv[1])
+prefs = Path.home() / ".config/WaveOS/prefs.json"
+original = backup / "original"
+absent = backup / "absent"
+if sys.argv[2] == "restore":
+    if original.exists():
+        original.replace(prefs)
+    elif absent.exists():
+        prefs.unlink(missing_ok=True)
+        absent.unlink()
+    (backup / "new").unlink(missing_ok=True)
+    backup.rmdir()
+else:
+    if prefs.is_symlink():
+        raise SystemExit("Refusing to replace linked preferences")
+    data = json.loads(prefs.read_text()) if prefs.exists() else {}
+    data["themeMode"] = sys.argv[2]
+    prefs.parent.mkdir(exist_ok=True)
+    if not original.exists() and not absent.exists():
+        if prefs.exists():
+            os.link(prefs, original)
+        else:
+            absent.touch()
+    staged = backup / "new"
+    staged.touch(mode=0o600)
+    staged.write_text(json.dumps(data))
+    staged.replace(prefs)
+PY
+}
 restore() {
+    set_mode restore || echo "Could not restore preferences from $prefs_backup" >&2
     ssh_vm "[ ! -f $searched.kept ] || mv $searched.kept $searched" 2> /dev/null
     in_session 'pkill -x waveos-shell; true' 2> /dev/null
     ssh_vm "kwriteconfig6 --file waveosdockrc --group General --key recents '$old_recents'" 2> /dev/null
@@ -132,6 +170,7 @@ restore() {
     fi
 }
 trap restore EXIT
+set_mode light || exit 2
 ssh_vm "mkdir -p ~/.cache/waveos; printf '7\n' > $updates_file"
 in_session "systemctl --user stop 'app-org.kde.discover.notifier@autostart.service'" 2> /dev/null || true
 in_session 'plasma-apply-lookandfeel -a org.kde.breeze.desktop > /dev/null 2>&1; true'
@@ -153,8 +192,8 @@ vm move 602x858 > /dev/null; sleep 0.3; vm move 602x860 > /dev/null; sleep 1; sh
 
 vm click 27x14 > /dev/null; sleep 1.5; shot system-menu; bare
 vm click 1266x14 > /dev/null; sleep 3; shot control-center; bare
-vm click 1110x14 > /dev/null; sleep 1.5; shot wifi-menu; bare
-vm click 1190x14 > /dev/null; sleep 1.5; shot battery-menu; bare
+vm click 1008x14 > /dev/null; sleep 1.5; shot wifi-menu; bare
+vm click 1084x14 > /dev/null; sleep 1.5; shot battery-menu; bare
 vm click 1360x14 > /dev/null; sleep 2.5; shot notification-center; bare
 
 in_session 'qdbus6 org.waveos.Shell /Shell toggleSearch' > /dev/null; sleep 1.5; shot search; bare
@@ -176,11 +215,13 @@ app() { in_session "systemd-run --user --collect -q $1" > /dev/null; sleep 6; sh
 app '--setenv=WAVEOS_MUSIC_PAGE=albums waveos-music' music
 app waveos-diskutility diskutility
 
+set_mode dark || exit 2
 # The dark wallpaper can take a while to come after a restart of the computer.
 in_session 'plasma-apply-lookandfeel -a org.kde.breezedark.desktop > /dev/null 2>&1; systemctl --user restart plasma-plasmashell; sleep 15'
 shot dark-desktop
 app '--setenv=WAVEOS_MUSIC_PAGE=albums waveos-music' dark-music
 app waveos-diskutility dark-diskutility
+set_mode light || exit 2
 in_session 'plasma-apply-lookandfeel -a org.kde.breeze.desktop > /dev/null 2>&1; systemctl --user restart plasma-plasmashell; sleep 6'
 
 python "$(cygpath -w "$here/compare.py")" "$(cygpath -w "$out")" "$@"
